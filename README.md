@@ -70,7 +70,7 @@ H4 完整继承 `H3v1` 的四层解耦架构（术式声明 / 流程规划游标
 ### 0. 一键启动入口（推荐）
 打开本地 `h4_user_config.json`（从 [h4_user_config.example.json](h4_user_config.example.json) 复制），把 DeepSeek Key 填进 `api.api_key`：
 ```powershell
-Set-Location 'F:\毕业设计\项目1\experiments\results\H4'
+Set-Location '<PROJECT_ROOT>\experiments\results\H4'
 
 # 1) 仅检查配置（密钥自动脱敏，不启仿真、不发请求）
 python launch_h4.py --dry-run
@@ -83,19 +83,24 @@ python launch_h4.py --run-id h4_api_01
 
 # 4) 命令行临时切换消融档位（无需改 JSON）
 python launch_h4.py --run-id h4_gui_01 --cockpit-mode gui_click --thinking-policy adaptive --parallel-tools
+
+# 5) 文件管理、缓存清理与推送前隐私/密钥安全体检
+python h4_run_manager.py rebuild-index
+python h4_run_manager.py clean
+python h4_run_manager.py privacy-check
 ```
 
 ### 1. 运行 H4 新增创新自检（181 条断言）
 ```powershell
 $env:DSH_R5_ALLOW_API='0'
-Set-Location 'F:\毕业设计\项目1\experiments\results\H4'
+Set-Location '<PROJECT_ROOT>\experiments\results\H4'
 python selftest_h4_innovations.py
 ```
 
 ### 2. 运行全部 15 个离线自检套件
 ```powershell
 $env:DSH_R5_ALLOW_API='0'
-Set-Location 'F:\毕业设计\项目1\experiments\results\H4'
+Set-Location '<PROJECT_ROOT>\experiments\results\H4'
 $tests = @(
   'selftest_h3.py','selftest_h5.py','selftest_h6.py','selftest_exec.py',
   'selftest_guard.py','selftest_pause.py','selftest_procedure.py',
@@ -110,15 +115,15 @@ foreach ($t in $tests) { python $t; Write-Output "$t -> RC=$LASTEXITCODE" }
 ### 3. 运行真实 MuJoCo 三相机驾驶舱渲染与 5 组消融基准
 ```powershell
 $env:DSH_R5_ALLOW_API='0'
-Set-Location 'F:\毕业设计\项目1\experiments\results\H4'
+Set-Location '<PROJECT_ROOT>\experiments\results\H4'
 python h4_ablation_bench.py
 ```
 
 ### 4. H4 新增 CLI 消融开关示例（离线 `rules` 或后续用户显式开启真实 API）
 ```powershell
 $env:DSH_R5_ALLOW_API='0'
-$env:E6C_SRC_XML='F:\毕业设计\项目1\11\universal_robots_ur5e\_acl90s_base.xml'
-$env:V2_XML_OUT='F:\毕业设计\项目1\11\universal_robots_ur5e\_e6d_v2.xml'
+$env:E6C_SRC_XML='<PROJECT_ROOT>\11\universal_robots_ur5e\_acl90s_base.xml'
+$env:V2_XML_OUT='<PROJECT_ROOT>\11\universal_robots_ur5e\_e6d_v2.xml'
 Remove-Item Env:H3_MARKERS_CFG -ErrorAction SilentlyContinue
 python h3_run.py --goal r5 --task tunnel_sim --main-mode rules --smoke-ticks 5 `
   --thinking-policy adaptive --cockpit-mode hybrid_vision --parallel-tools
@@ -258,7 +263,7 @@ python h3_run.py --goal r5 --task tunnel_sim --main-mode rules --smoke-ticks 5 `
 
 ### `2026-12-16 (v1)` — 创建 H4 目录并完成五大创新模块与离线验收
 1. **目录建立（冻结基线保护）**：
-   - 从 `H3v1` 完整复制 48 个纯净基线文件（`.py`、`survey_case*.json`、`DEPENDENCIES.md`，不含 `runs/` 与缓存）至新建目录 `F:\毕业设计\项目1\experiments\results\H4`，`H3v1` 保持零改动。
+   - 从 `H3v1` 完整复制 48 个纯净基线文件（`.py`、`survey_case*.json`、`DEPENDENCIES.md`，不含 `runs/` 与缓存）至新建目录 `experiments/results/H4`，`H3v1` 保持零改动。
 2. **新增 5 大创新模块**：
    - 新增 `h4_error_budget.py`：实现四标识物去质心 SVD 条件数与共面预警（`marker_svd_metrics`）、解析三角化深度误差（`analytical_triang_error_mm`）与 6 项误差预算分解（`ErrorBudgetTracker`）。
    - 新增 `h4_shield.py`：实现 RoboGuard 上下文时序不变式校验（`check_action`）、虚拟夹具离散 CBF 圆柱/深度/间隙短段滤波（`filter_segment`）及代码侧模型自报幻觉复算闸门（`verify_claims`）。

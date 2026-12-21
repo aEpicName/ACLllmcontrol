@@ -22,7 +22,9 @@
 import argparse
 import datetime
 import json
+import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -330,6 +332,123 @@ def clean_intermediates(h4_root=None, include_selftest=True):
     }
 
 
+def privacy_check(root=None):
+    """推送前隐私与密钥安全体检：扫描 Git 跟踪文件及提交元信息中的密钥、手机号、邮箱与本机用户路径。"""
+    root_p = Path(root) if root else HERE
+    root_posix = str(root_p.resolve()).replace("\\", "/")
+    files = []
+    used_git = False
+    if (root_p / ".git").exists():
+        r = subprocess.run(
+            ["git", "-c", "safe.directory=%s" % root_posix, "ls-files"],
+            cwd=str(root_p), capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        if r.returncode == 0:
+            used_git = True
+            files = [root_p / x.strip() for x in r.stdout.splitlines() if x.strip()]
+    if not used_git:
+        skip_dirs = {".git", "__pycache__", "runs", ".pytest_cache"}
+        for p in root_p.rglob("*"):
+            if p.is_file() and not (set(p.parts) & skip_dirs):
+                if p.name not in ("h4_user_config.json", "api_key.txt"):
+                    files.append(p)
+
+    forbidden_staged = []
+    for f in files:
+        rel = str(f.relative_to(root_p)).replace("\\", "/")
+        if f.name in ("h4_user_config.json", "api_key.txt") or rel.startswith("runs/") or "__pycache__" in rel:
+            forbidden_staged.append(rel)
+
+    pat_sk = re.compile(r"sk-[A-Za-z0-9]{16,}")
+    pat_phone = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
+    pat_email = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+    pat_user = re.compile(r"[A-Za-z]:\\Users\\[^\s\"'`]+", re.I)
+    pat_local = re.compile(r"[A-Za-z]:\\[^\s\"'`\)]+")
+
+    issues = {
+        "forbidden_files": forbidden_staged,
+        "suspect_api_keys": [],
+        "phone_numbers": [],
+        "emails_in_files": [],
+        "windows_user_paths": [],
+        "local_drive_paths": [],
+    }
+    for f in files:
+        if not f.is_file():
+            continue
+        raw = f.read_bytes()
+        if b"\x00" in raw[:4096]:
+            continue
+        rel = str(f.relative_to(root_p)).replace("\\", "/")
+        txt = raw.decode("utf-8", errors="ignore")
+        for ln, line in enumerate(txt.splitlines(), 1):
+            for m in pat_sk.finditer(line):
+                tok = m.group(0)
+                if not any(tok.startswith(p) for p in ("sk-test", "sk-unit", "sk-dummy", "sk-abc", "sk-xxx")):
+                    issues["suspect_api_keys"].append("%s:%d" % (rel, ln))
+            if pat_phone.search(line):
+                issues["phone_numbers"].append("%s:%d" % (rel, ln))
+            if pat_email.search(line):
+                issues["emails_in_files"].append("%s:%d" % (rel, ln))
+            if pat_user.search(line):
+                issues["windows_user_paths"].append("%s:%d" % (rel, ln))
+            for m in pat_local.finditer(line):
+                val = m.group(0)
+                if not val.lower().startswith("c:\\windows"):
+                    issues["local_drive_paths"].append("%s:%d (%s)" % (rel, ln, val[:48]))
+
+    git_meta_warnings = []
+    if used_git:
+        r_em = subprocess.run(
+            ["git", "-c", "safe.directory=%s" % root_posix, "log", "--format=%h %ae", "-n", "10"],
+            cwd=str(root_p), capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        if r_em.returncode == 0:
+            for row in r_em.stdout.splitlines():
+                parts = row.strip().split(None, 1)
+                if len(parts) == 2:
+                    sha, em = parts
+                    if not em.endswith("@users.noreply.github.com"):
+                        has_phone = bool(pat_phone.search(em))
+                        masked = (em[:3] + "****" + em[em.find("@"):]) if "@" in em else "***"
+                        git_meta_warnings.append({
+                            "commit": sha,
+                            "email_masked": masked,
+                            "contains_phone_pattern": has_phone,
+                        })
+
+    files_clean = not any(issues[k] for k in ("forbidden_files", "suspect_api_keys", "phone_numbers",
+                                              "emails_in_files", "windows_user_paths"))
+    return {
+        "ok": files_clean,
+        "files_scanned": len(files),
+        "used_git_index": used_git,
+        "issues": issues,
+        "git_author_email_warnings": git_meta_warnings,
+    }
+
+
+def clean_h4_temp_xmls(root=None):
+    """仅清理 H4 运行生成的临时场景 XML（_e6d_v2_h4_*.xml / _e6d_v2__*.xml），绝不触碰历史 H1/H2/H3 XML。"""
+    root_p = Path(root) if root else HERE
+    ur5 = root_p.parents[2] / "11" / "universal_robots_ur5e"
+    removed = []
+    freed = 0
+    if ur5.is_dir():
+        for pat in ("_e6d_v2_h4_*.xml", "_e6d_v2__*.xml"):
+            for fp in sorted(ur5.glob(pat)):
+                if fp.is_file():
+                    sz = fp.stat().st_size
+                    try:
+                        fp.unlink()
+                        removed.append(fp.name)
+                        freed += sz
+                    except OSError:
+                        pass
+    return {"ur5_dir": str(ur5), "removed_count": len(removed),
+            "removed": removed, "freed_kb": round(freed / 1024.0, 2)}
+
+
 def audit_run(run_dir):
     """对单次运行目录执行 h5_audit + h5_replay + 遥测文件完整性联合核验。"""
     if str(HERE) not in sys.path:
@@ -373,6 +492,11 @@ def main(argv=None):
 
     p_cln = sub.add_parser("clean", help="安全清理 __pycache__、runs/_selftest 等中间产物")
     p_cln.add_argument("--root", default=str(HERE))
+    p_cln.add_argument("--clean-xml", action="store_true",
+                       help="同时清理 H4 生成的临时 MuJoCo 场景 XML（_e6d_v2_h4_*.xml）")
+
+    p_priv = sub.add_parser("privacy-check", help="推送前密钥、手机号、邮箱与本机路径安全体检")
+    p_priv.add_argument("--root", default=str(HERE))
 
     p_aud = sub.add_parser("audit", help="对指定实验执行 h5_audit + h5_replay + 遥测核验")
     p_aud.add_argument("run_id", help="运行目录名（runs/<run_id>）或完整路径")
@@ -381,8 +505,14 @@ def main(argv=None):
     args = ap.parse_args(argv)
     if args.cmd == "clean":
         res = clean_intermediates(args.root)
+        if getattr(args, "clean_xml", False):
+            res["temp_xmls"] = clean_h4_temp_xmls(args.root)
         print(json.dumps(res, ensure_ascii=False, indent=2))
         return 0
+    if args.cmd == "privacy-check":
+        res = privacy_check(args.root)
+        print(json.dumps(res, ensure_ascii=False, indent=2))
+        return 0 if res.get("ok") else 1
     if args.cmd == "audit":
         cand = Path(args.run_id)
         if not cand.is_dir():

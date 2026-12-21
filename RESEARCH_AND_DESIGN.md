@@ -1,7 +1,7 @@
 # H4 前沿调研、批判性借鉴与创新架构设计报告
 
 > 对应课题：**《通用大模型参与骨穿刺机器人术中全流程的方法研究》**（零定制模型训练，基于 UR5e + MuJoCo ACL 骨隧道仿真与 DeepSeek 通用大模型 API）  
-> 调研与设计日期：2026-12-16 ｜ 工程目录：`F:\毕业设计\项目1\experiments\results\H4`（基线 `H3v1` 完整冻结保留）
+> 调研与设计日期：2026-12-16 ｜ 工程目录：`experiments/results/H4`（基线 `H3v1` 完整冻结保留）
 
 ---
 
@@ -17,7 +17,7 @@
   - **H4 改造方案**：借鉴“左多相机 + 右按钮面板”的人机交互形态，但将右侧按钮升级为**阶段语义按钮（`ALIGN / ENTRY / VERIFY / FEED / WITHDRAW / HOLD / REOBSERVE / DONE / PAUSE / REVIEW`）**，每个按钮的使能状态实时绑定工作流游标；所有 GUI 点击先经 `decode_gui_click()` 确定性反解，再过 `SafetyShield` 根信任护栏与本地高精 DLS 逆解短段伺服——既发挥 GUI 视觉操作优势，又保证物理层零越权。
 
 ### 2. DeepSeek-V4.1-Flash（`1214` 检查点 / `deepseek-flash`）原生能力深挖
-结合本地实测规范 [DeepSeek_API_调用规范.md](file:///F:/毕业设计/项目1/DeepSeek_API_调用规范.md)，`H3v1` 此前仅把 `deepseek-flash` 当作普通单轮 JSON 文本/多图接口使用，至少有 **三项原生强能力完全闲置**：
+结合本地接口实测规范 `DeepSeek_API_调用规范.md`，`H3v1` 此前仅把 `deepseek-flash` 当作普通单轮 JSON 文本/多图接口使用，至少有 **三项原生强能力完全闲置**：
 1. **顶层思考模式显式开关（`"thinking": {"type": "disabled" | "enabled"}`）**：
    - `H3v1` 从未传该字段，导致每次常态巡航/续推都默认走慢思考，消耗 1,500–4,096 推理 token、耗时 10–18 s，是实测中 `STALE_EPOCH` 与授权超时的根源之一；
    - H4 引入 **`CognitiveRouter` 双速认知路由**，常态低风险步走 System-1（`thinking=disabled`），高危边界与异常纠偏自动升档 System-2（`thinking=enabled`）。

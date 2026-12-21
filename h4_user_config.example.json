@@ -11,8 +11,8 @@
     "model_max_retries": 2
   },
   "scene": {
-    "e6c_src_xml": "F:\\毕业设计\\项目1\\11\\universal_robots_ur5e\\_acl90s_base.xml",
-    "v2_xml_out": "F:\\毕业设计\\项目1\\11\\universal_robots_ur5e\\_e6d_v2.xml",
+    "e6c_src_xml": "<PROJECT_ROOT>/11/universal_robots_ur5e/_acl90s_base.xml",
+    "v2_xml_out": "<PROJECT_ROOT>/11/universal_robots_ur5e/_e6d_v2.xml",
     "markers_cfg": ""
   },
   "run": {

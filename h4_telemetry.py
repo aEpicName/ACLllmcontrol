@@ -10,7 +10,7 @@
 4. `run_report.md`                  : 人类可读的中文单次实验汇总报告
 
 也可独立命令行分析任意历史运行目录（包括 H3v1 的 `runs/api6` 等，支持 `--readonly` 只读不改原目录）：
-    python h4_telemetry.py F:\\毕业设计\\项目1\\experiments\\results\\H3v1\\runs\\api6 --readonly
+    python h4_telemetry.py ../H3v1/runs/api6 --readonly
 """
 import argparse
 import gzip

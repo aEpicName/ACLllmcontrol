@@ -1,8 +1,8 @@
 {
   "mujoco": {
     "mujoco_ok": true,
-    "scene_xml": "F:\\毕业设计\\项目1\\11\\universal_robots_ur5e\\_acl90s_base.xml",
-    "markers_cfg": "F:\\毕业设计\\项目1\\experiments\\results\\H2_markers_nc\\markers.json",
+    "scene_xml": "<PROJECT_ROOT>/11/universal_robots_ur5e/_acl90s_base.xml",
+    "markers_cfg": "<PROJECT_ROOT>/experiments/results/H2_markers_nc/markers.json",
     "prereg_valid": true,
     "prereg_metrics": {
       "n_markers": 4,
@@ -69,8 +69,8 @@
       }
     },
     "artifacts": {
-      "cockpit_ar_png": "F:\\毕业设计\\项目1\\experiments\\results\\H4\\artifacts\\sample_cockpit_1280x960_ar.png",
-      "cockpit_raw_png": "F:\\毕业设计\\项目1\\experiments\\results\\H4\\artifacts\\sample_cockpit_1280x960_raw.png"
+      "cockpit_ar_png": "artifacts/sample_cockpit_1280x960_ar.png",
+      "cockpit_raw_png": "artifacts/sample_cockpit_1280x960_raw.png"
     }
   },
   "ablation": {

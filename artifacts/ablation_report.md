@@ -4,8 +4,8 @@
 
 ## 一、真实 MuJoCo 三相机与 1280×960 手术驾驶舱实测
 
-- **场景模型**：`F:\毕业设计\项目1\11\universal_robots_ur5e\_acl90s_base.xml`
-- **病例配置**：`F:\毕业设计\项目1\experiments\results\H2_markers_nc\markers.json`
+- **场景模型**：`<PROJECT_ROOT>/11/universal_robots_ur5e/_acl90s_base.xml`
+- **病例配置**：`<PROJECT_ROOT>/experiments/results/H2_markers_nc/markers.json`
 - **预配准通过**：`True`（`n_markers=4`, `rms_px=0.363`, `fit_rms_mm=0.0427`, `q_err_mm=0.2047`）
 - **ACL 四标识物 SVD 条件数**：`singular_values_mm=[72.79, 41.376, 34.17]`, `planarity_ratio=0.4694`, `coplanar_risk=False`
 - **六项误差预算实测**：`RSS = 0.7263 mm`（线性最坏上界 `1.4922 mm`，主导项 `eps_triang_mm`）

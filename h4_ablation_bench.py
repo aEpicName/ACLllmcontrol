@@ -18,7 +18,7 @@ import numpy as np
 
 os.environ["DSH_R5_ALLOW_API"] = "0"
 HERE = Path(__file__).resolve().parent
-PROJECT_ROOT = HERE.parents[2]   # F:\毕业设计\项目1
+PROJECT_ROOT = HERE.parents[2]   # <PROJECT_ROOT>
 if str(HERE) not in sys.path:
     sys.path.insert(0, str(HERE))
 
