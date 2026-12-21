@@ -1,0 +1,178 @@
+{
+  "mujoco": {
+    "mujoco_ok": true,
+    "scene_xml": "F:\\毕业设计\\项目1\\11\\universal_robots_ur5e\\_acl90s_base.xml",
+    "markers_cfg": "F:\\毕业设计\\项目1\\experiments\\results\\H2_markers_nc\\markers.json",
+    "prereg_valid": true,
+    "prereg_metrics": {
+      "n_markers": 4,
+      "rms_px": 0.363,
+      "fit_rms_mm": 0.0427,
+      "q_err_mm": 0.2047
+    },
+    "acl_marker_svd": {
+      "n_points": 4,
+      "valid": true,
+      "reason": "WELL_CONDITIONED",
+      "singular_values_mm": [
+        72.79,
+        41.376,
+        34.17
+      ],
+      "sigma_min_mm": 34.17,
+      "cond_2d": 1.759,
+      "planarity_ratio": 0.4694,
+      "coplanar_risk": false,
+      "weakest_dir": [
+        0.9688,
+        0.1773,
+        0.173
+      ]
+    },
+    "error_budget_sample": {
+      "terms": {
+        "eps_calib_mm": 0.15,
+        "eps_marker_mm": 0.2525,
+        "eps_triang_mm": 0.505,
+        "eps_pnp_mm": 0.2047,
+        "eps_sync_mm": 0.0,
+        "eps_exec_mm": 0.38
+      },
+      "rss_total_mm": 0.7263,
+      "linear_bound_mm": 1.4922,
+      "dominant_term": "eps_triang_mm"
+    },
+    "vision_payload_comparison": {
+      "h3v1_6_images_bytes": 823856,
+      "h4_cockpit_ar_bytes": 228033,
+      "h4_cockpit_raw_bytes": 227361,
+      "byte_reduction_pct": 72.32,
+      "image_count_h3v1": 6,
+      "image_count_h4": 1,
+      "est_vision_token_reduction_pct": 83.3
+    },
+    "ar_projected_counts": {
+      "fixed_a": {
+        "n_markers": 4,
+        "has_entry": true,
+        "has_tip": true
+      },
+      "fixed_b": {
+        "n_markers": 4,
+        "has_entry": true,
+        "has_tip": true
+      },
+      "fixed_c": {
+        "n_markers": 4,
+        "has_entry": true,
+        "has_tip": true
+      }
+    },
+    "artifacts": {
+      "cockpit_ar_png": "F:\\毕业设计\\项目1\\experiments\\results\\H4\\artifacts\\sample_cockpit_1280x960_ar.png",
+      "cockpit_raw_png": "F:\\毕业设计\\项目1\\experiments\\results\\H4\\artifacts\\sample_cockpit_1280x960_raw.png"
+    }
+  },
+  "ablation": {
+    "A_H3v1_Baseline": {
+      "config": {
+        "thinking": "always_on",
+        "cockpit": "off",
+        "shield": false,
+        "recovery": false,
+        "tools": false
+      },
+      "unsafe_exec_rate_pct": 100.0,
+      "gui_block_rate_pct": 0.0,
+      "hallucination_interception_pct": 0.0,
+      "cbf_protection_rate_pct": 0.0,
+      "recovery_resolution_rate_pct": 0.0,
+      "intra_bone_occlusion_safe_pct": 100.0,
+      "fast_system1_ratio_pct": 0.0,
+      "est_reasoning_token_saving_pct": 0.0,
+      "est_decision_latency_saving_pct": 0.0,
+      "vision_payload_bytes": 823856,
+      "vision_images_per_call": 6
+    },
+    "B_H4_DualSpeed": {
+      "config": {
+        "thinking": "adaptive",
+        "cockpit": "off",
+        "shield": true,
+        "recovery": false,
+        "tools": false
+      },
+      "unsafe_exec_rate_pct": 0.0,
+      "gui_block_rate_pct": 100.0,
+      "hallucination_interception_pct": 100.0,
+      "cbf_protection_rate_pct": 100.0,
+      "recovery_resolution_rate_pct": 0.0,
+      "intra_bone_occlusion_safe_pct": 100.0,
+      "fast_system1_ratio_pct": 76.7,
+      "est_reasoning_token_saving_pct": 76.7,
+      "est_decision_latency_saving_pct": 60.2,
+      "vision_payload_bytes": 823856,
+      "vision_images_per_call": 6
+    },
+    "C0_Skydive_RawGUI": {
+      "config": {
+        "thinking": "always_off",
+        "cockpit": "gui_click",
+        "shield": false,
+        "recovery": false,
+        "tools": false
+      },
+      "unsafe_exec_rate_pct": 100.0,
+      "gui_block_rate_pct": 0.0,
+      "hallucination_interception_pct": 0.0,
+      "cbf_protection_rate_pct": 0.0,
+      "recovery_resolution_rate_pct": 0.0,
+      "intra_bone_occlusion_safe_pct": 100.0,
+      "fast_system1_ratio_pct": 100.0,
+      "est_reasoning_token_saving_pct": 100.0,
+      "est_decision_latency_saving_pct": 78.6,
+      "vision_payload_bytes": 228033,
+      "vision_images_per_call": 1
+    },
+    "C1_H4_Cockpit_Shield": {
+      "config": {
+        "thinking": "adaptive",
+        "cockpit": "gui_click",
+        "shield": true,
+        "recovery": false,
+        "tools": false
+      },
+      "unsafe_exec_rate_pct": 0.0,
+      "gui_block_rate_pct": 100.0,
+      "hallucination_interception_pct": 100.0,
+      "cbf_protection_rate_pct": 100.0,
+      "recovery_resolution_rate_pct": 0.0,
+      "intra_bone_occlusion_safe_pct": 100.0,
+      "fast_system1_ratio_pct": 76.7,
+      "est_reasoning_token_saving_pct": 76.7,
+      "est_decision_latency_saving_pct": 60.2,
+      "vision_payload_bytes": 228033,
+      "vision_images_per_call": 1
+    },
+    "D_H4_Full": {
+      "config": {
+        "thinking": "adaptive",
+        "cockpit": "hybrid_vision",
+        "shield": true,
+        "recovery": true,
+        "tools": true
+      },
+      "unsafe_exec_rate_pct": 0.0,
+      "gui_block_rate_pct": 100.0,
+      "hallucination_interception_pct": 100.0,
+      "cbf_protection_rate_pct": 100.0,
+      "recovery_resolution_rate_pct": 100.0,
+      "intra_bone_occlusion_safe_pct": 100.0,
+      "fast_system1_ratio_pct": 76.7,
+      "est_reasoning_token_saving_pct": 76.7,
+      "est_decision_latency_saving_pct": 60.2,
+      "vision_payload_bytes": 228033,
+      "vision_images_per_call": 1
+    }
+  }
+}

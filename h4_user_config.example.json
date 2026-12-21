@@ -1,0 +1,55 @@
+{
+  "_comment": "H4 启动配置模板：复制为 h4_user_config.json 后在 api.api_key 填入你的 DeepSeek API Key，并将 api.allow_api 设为 true。",
+  "api": {
+    "allow_api": false,
+    "api_key": "YOUR_DEEPSEEK_API_KEY_HERE",
+    "base_url": "https://api.deepseek.com",
+    "model": "deepseek-flash",
+    "vision_model": "deepseek-flash",
+    "model_timeout_s": 60.0,
+    "vision_timeout_s": 60.0,
+    "model_max_retries": 2
+  },
+  "scene": {
+    "e6c_src_xml": "F:\\毕业设计\\项目1\\11\\universal_robots_ur5e\\_acl90s_base.xml",
+    "v2_xml_out": "F:\\毕业设计\\项目1\\11\\universal_robots_ur5e\\_e6d_v2.xml",
+    "markers_cfg": ""
+  },
+  "run": {
+    "run_id": "",
+    "goal": "r5",
+    "procedure": "acl:tunnel_sim",
+    "task": "tunnel_sim",
+    "scenario": "normal",
+    "policy": "follow",
+    "seed": 0,
+    "main_mode": "llm",
+    "planner_mode": "llm",
+    "supervisor_mode": "vision",
+    "r5_mode": "active",
+    "init_q_deg": 90.0,
+    "preposition_exec": true,
+    "realtime_pace": true,
+    "run_budget_s": 600.0,
+    "smoke_ticks": 0,
+    "reuse_run_dir": false,
+    "case_path": ""
+  },
+  "h4": {
+    "thinking_policy": "adaptive",
+    "cockpit_mode": "hybrid_vision",
+    "cockpit_ar_overlay": true,
+    "use_parallel_tools": false,
+    "parallel_tools_policy": "adaptive",
+    "enable_shield": true,
+    "enable_recovery": true,
+    "enable_spc_fmea": true,
+    "enable_dynamic_delegation": true,
+    "require_dual_key_gates": true,
+    "enable_devils_advocate": true
+  },
+  "pricing": {
+    "_note": "可选覆盖 DeepSeek 单价（每百万 token 美元）；省略则自动使用官方 DeepSeek-Flash 峰/谷时默认单价",
+    "usd_to_cny": 7.25
+  }
+}
