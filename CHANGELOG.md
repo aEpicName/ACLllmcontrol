@@ -4,13 +4,19 @@
 
 ---
 
+## `2026-12-21 (v9.2)` — 对标国际标准开源科研仓库的文件管理规范化
+- 补齐开源许可证 **[LICENSE](LICENSE)**（MIT License）与全套 GitHub / Python / 科研标准元文件：[pyproject.toml](pyproject.toml)、[requirements.txt](requirements.txt)、[CITATION.cff](CITATION.cff)、[CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md)、[.gitattributes](.gitattributes)；
+- 新增 [.github/workflows/ci.yml](.github/workflows/ci.yml)（自动静态编译、元文件/JSON 校验与推送隐私门控）与标准 Issue 模板（`.github/ISSUE_TEMPLATE/`）；
+- 将入口脚本收归至 `scripts/`（[scripts/launch_h4.py](scripts/launch_h4.py)、[scripts/run_tests.py](scripts/run_tests.py) 并新增 `--compile-only`），根目录实现**零散装 `.py` 脚本**，仅保留标准顶层目录与社区规范文件；
+- 将 `CHANGELOG.md` 移至标准仓库根目录，更新 [README.md](README.md) 集成开源徽章、安装指南、学术引用与非临床免责声明。
+
 ## `2026-12-21 (v9.1.1)` — 文档结构规范化
-- 将全部版本更新日志从 `README.md` 拆分独立至本文件（`docs/CHANGELOG.md`），保持根目录精简与 `README.md` 首页聚焦项目概览与快速上手。
+- 将全部版本更新日志从 `README.md` 拆分独立至 `CHANGELOG.md`，保持 `README.md` 首页聚焦项目概览与快速上手。
 
 ## `2026-12-21 (v9.1)` — 模块化目录重构与推送前隐私治理
-- 将原根目录平铺的 66 个文件按架构职责整合为清晰的多层工程结构：根目录仅保留 **9 项**（`src/`、`config/`、`docs/`、`tests/`、`artifacts/`、`launch_h4.py`、`run_tests.py`、`README.md`、`.gitignore`）；
-- `src/` 细分为 5 个清晰子层（`core/`、`procedures/`、`workflow/`、`governance/`、`audit/`）并新增统一路径引导模块 [src/_paths.py](../src/_paths.py)，零破坏兼容所有模块导入与 12 项历史外部依赖；
-- 新增一键全量静态编译 + 15 套件离线自测入口 [run_tests.py](../run_tests.py) 与 `h4_run_manager.py privacy-check` / `clean --clean-xml`，全量复跑 **43/43 源码零报错、15/15 离线自测零失败（181 条 H4 创新断言全绿）**。
+- 将原根目录平铺的 66 个文件按架构职责整合为清晰的多层工程结构；
+- `src/` 细分为 5 个清晰子层（`core/`、`procedures/`、`workflow/`、`governance/`、`audit/`）并新增统一路径引导模块 [src/_paths.py](src/_paths.py)，零破坏兼容所有模块导入与 12 项历史外部依赖；
+- 新增一键全量静态编译 + 15 套件离线自测入口 [scripts/run_tests.py](scripts/run_tests.py) 与 `h4_run_manager.py privacy-check` / `clean --clean-xml`，全量复跑 **43/43 源码零报错、15/15 离线自测零失败（181 条 H4 创新断言全绿）**。
 
 ## `2026-12-21 (v9 / H4.7)` — LLM 主导的高可靠组织治理升级（SPC+动态FMEA / 权变动态控制跨度 / WHO 四眼双签 + HRO 魔鬼代言人）
 核心设计原则：**LLM 是手术的唯一直线主导者（Chief Surgeon）**；底层 SPC/FMEA、独立参谋 QA 与安全护栏只提供量化情报、领先预警与物理底线，绝不越权代替 LLM 下达手术指令。

@@ -2,8 +2,9 @@
 """H4 一键离线全量自检与静态检查入口（零外网 API 调用）。
 
 用法：
-    python run_tests.py
-    python run_tests.py --only selftest_h4_innovations.py
+    python scripts/run_tests.py
+    python scripts/run_tests.py --only selftest_h4_innovations.py
+    python scripts/run_tests.py --compile-only
 """
 import argparse
 import ast
@@ -13,11 +14,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-H4_ROOT = Path(__file__).resolve().parent
+H4_ROOT = Path(__file__).resolve().parent.parent
 if str(H4_ROOT) not in sys.path:
     sys.path.insert(0, str(H4_ROOT))
 
-from src._paths import SRC_SUBDIRS, TESTS_DIR, bootstrap  # noqa: E402
+from src._paths import SCRIPTS_DIR, SRC_SUBDIRS, TESTS_DIR, bootstrap  # noqa: E402
 
 bootstrap()
 
@@ -40,11 +41,15 @@ TEST_ORDER = (
 )
 
 
-def run_static_checks():
-    py_files = [H4_ROOT / "launch_h4.py", H4_ROOT / "run_tests.py", H4_ROOT / "src" / "_paths.py"]
+def run_static_checks(include_tests=False):
+    py_files = [H4_ROOT / "src" / "_paths.py"]
+    if SCRIPTS_DIR.is_dir():
+        py_files.extend(sorted(SCRIPTS_DIR.glob("*.py")))
     for d in SRC_SUBDIRS:
         if d.is_dir():
             py_files.extend(sorted(d.glob("*.py")))
+    if include_tests and TESTS_DIR.is_dir():
+        py_files.extend(sorted(TESTS_DIR.glob("*.py")))
     errs = []
     for p in py_files:
         if not p.is_file():
@@ -60,15 +65,22 @@ def run_static_checks():
 def main(argv=None):
     ap = argparse.ArgumentParser(description="H4 一键静态编译与离线自测套件运行器")
     ap.add_argument("--only", default=None, help="仅运行指定的单个测试脚本名")
+    ap.add_argument("--compile-only", action="store_true",
+                    help="仅执行全量源码与测试文件的静态编译与 AST 语法检查（适用于无 MuJoCo 场景的 CI）")
     args = ap.parse_args(argv)
 
     env = dict(os.environ)
     env["DSH_R5_ALLOW_API"] = "0"
 
-    n_py, s_errs = run_static_checks()
-    print("[STATIC] %d source .py files checked, errors=%d" % (n_py, len(s_errs)))
+    n_py, s_errs = run_static_checks(include_tests=args.compile_only)
+    print("[STATIC] %d .py files checked, errors=%d" % (n_py, len(s_errs)))
     for fn, e in s_errs:
         print("  STATIC ERR:", fn, e)
+    if args.compile_only:
+        if s_errs:
+            return 1
+        print("STATIC CHECKS PASSED!")
+        return 0
 
     targets = [args.only] if args.only else list(TEST_ORDER)
     fails = []

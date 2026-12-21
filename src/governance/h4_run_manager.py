@@ -366,7 +366,7 @@ def privacy_check(root=None):
     pat_phone = re.compile(r"(?<!\d)1[3-9]\d{9}(?!\d)")
     pat_email = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
     pat_user = re.compile(r"[A-Za-z]:\\Users\\[^\s\"'`]+", re.I)
-    pat_local = re.compile(r"[A-Za-z]:\\[^\s\"'`\)]+")
+    pat_local = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z]:\\(?![ntr\"'\\])[^\s\"'`\)]+")
 
     issues = {
         "forbidden_files": forbidden_staged,

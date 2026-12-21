@@ -1,9 +1,9 @@
 # -*- coding: utf-8 -*-
 """H4 统一路径解析与模块搜索路径挂载（零外部依赖）。
 
-无论从根目录（launch_h4.py / run_tests.py）、src/* 子目录还是 tests/ 直接运行脚本，
-调用 `bootstrap()` 即可将全部源码分层目录注入 `sys.path`，并统一解析 H4_ROOT / CONFIG_DIR /
-ARTIFACTS_DIR / RUNS_DIR / EXPERIMENTS_ROOT / PROJECT_ROOT。
+无论从 scripts/（launch_h4.py / run_tests.py）、src/* 子目录还是 tests/ 直接运行脚本，
+调用 `bootstrap()` 即可将全部源码与脚本目录注入 `sys.path`，并统一解析 H4_ROOT / CONFIG_DIR /
+SCRIPTS_DIR / ARTIFACTS_DIR / RUNS_DIR / EXPERIMENTS_ROOT / PROJECT_ROOT。
 """
 import sys
 from pathlib import Path
@@ -12,6 +12,7 @@ SRC_DIR = Path(__file__).resolve().parent
 H4_ROOT = SRC_DIR.parent
 CONFIG_DIR = H4_ROOT / "config"
 DOCS_DIR = H4_ROOT / "docs"
+SCRIPTS_DIR = H4_ROOT / "scripts"
 ARTIFACTS_DIR = H4_ROOT / "artifacts"
 RUNS_DIR = H4_ROOT / "runs"
 TESTS_DIR = H4_ROOT / "tests"
@@ -31,8 +32,8 @@ SRC_SUBDIRS = (
 
 
 def bootstrap():
-    """将 H4 根目录与 src/* 分层目录幂等地注入 sys.path。"""
-    wanted = [str(H4_ROOT), str(SRC_DIR)] + [str(d) for d in SRC_SUBDIRS]
+    """将 H4 根目录、scripts/ 与 src/* 分层目录幂等地注入 sys.path。"""
+    wanted = [str(H4_ROOT), str(SCRIPTS_DIR), str(SRC_DIR)] + [str(d) for d in SRC_SUBDIRS]
     for p in reversed(wanted):
         if p not in sys.path:
             sys.path.insert(0, p)

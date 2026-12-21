@@ -1,8 +1,13 @@
-# ACLllmcontrol (H4.7) — LLM 主导的骨穿刺机器人安全控制与高可靠治理框架
+# ACLllmcontrol (H4.7)
 
-UR5e + MuJoCo 双隧道解剖 ACL 重建仿真与 **LLM 主导（Chief Surgeon）** 多智能体手术控制、视觉驾驶舱及组织级安全治理框架。
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
+[![CI](https://github.com/hmmmmmm555/ACLllmcontrol/actions/workflows/ci.yml/badge.svg)](https://github.com/hmmmmmm555/ACLllmcontrol/actions/workflows/ci.yml)
+[![Version](https://img.shields.io/badge/Release-H4.7%20(v9.2)-brightgreen.svg)](CHANGELOG.md)
 
-> **扩展文档**：[前沿调研与消融设计](docs/RESEARCH_AND_DESIGN.md) · [完整更新日志](docs/CHANGELOG.md) · [外部依赖清单](docs/DEPENDENCIES.md) · [实验报告总账](artifacts/reports/EXPERIMENTS_INDEX.md)
+UR5e + MuJoCo 双隧道解剖 ACL 重建仿真与 **LLM 主导（Chief Surgeon）** 多智能体手术安全控制、视觉驾驶舱及高可靠组织治理框架。
+
+> **扩展文档**：[前沿调研与消融设计](docs/RESEARCH_AND_DESIGN.md) · [更新日志](CHANGELOG.md) · [外部依赖清单](docs/DEPENDENCIES.md) · [实验报告总账](artifacts/reports/EXPERIMENTS_INDEX.md) · [贡献指南](CONTRIBUTING.md) · [安全策略](SECURITY.md)
 
 ---
 
@@ -38,19 +43,15 @@ UR5e + MuJoCo 双隧道解剖 ACL 重建仿真与 **LLM 主导（Chief Surgeon�
 
 ---
 
-## 二、目录结构
+## 二、仓库结构
 
 ```text
 ACLllmcontrol/
-├── README.md                  # 项目总览与快速上手
-├── .gitignore                 # 排除本地密钥配置、runs/ 与缓存
-├── launch_h4.py               # 统一启动入口（离线 / 在线 / 消融 CLI）
-├── run_tests.py               # 一键静态编译检查 + 15 套件离线自测
+├── .github/                   # GitHub Actions CI 工作流与 Issue 模板
+├── artifacts/                 # 视觉驾驶舱样图、消融基准与精简中文实验总账
 ├── config/                    # 配置模板与双隧道 / 多点病例定义
-├── docs/                      # 更新日志、调研设计与外部依赖文档
-│   ├── CHANGELOG.md           # 完整版本演进记录 (v1 -> v9.1.1)
-│   ├── RESEARCH_AND_DESIGN.md # 前沿调研与论文消融设计
-│   └── DEPENDENCIES.md        # 12 项历史外部依赖说明
+├── docs/                      # 前沿调研设计文档与外部依赖说明
+├── scripts/                   # 统一启动入口 (launch_h4.py) 与离线测试运行器 (run_tests.py)
 ├── src/
 │   ├── _paths.py              # 统一路径解析与模块引导
 │   ├── core/                  # MuJoCo 仿真、双骨导航、授权、逆解与主循环 (h3_*.py)
@@ -59,30 +60,47 @@ ACLllmcontrol/
 │   ├── governance/            # 组织治理、安全护栏、避障、驾驶舱、认知路由与总控 (h4_*.py)
 │   └── audit/                 # 字节级留痕、审计、离线回放与冻结脚本 (h5_*.py)
 ├── tests/                     # 15 个离线回归与创新自测套件 (selftest_*.py)
-└── artifacts/                 # 驾驶舱样图、消融基准结果与中文实验报告汇总
+├── .gitattributes             # 跨平台行尾与二进制资产规范
+├── .gitignore                 # 排除本地密钥配置、runs/ 与中间产物
+├── CHANGELOG.md               # 完整版本更新日志
+├── CITATION.cff               # GitHub 标准学术引用元数据
+├── CONTRIBUTING.md            # 贡献与工程红线规范
+├── LICENSE                    # MIT 开源许可证
+├── pyproject.toml             # PEP 621 项目元数据与工具配置
+├── README.md                  # 项目门面文档
+├── requirements.txt           # 第三方 Python 依赖清单
+└── SECURITY.md                # 安全漏洞报告与非临床科研免责声明
 ```
 
 ---
 
-## 三、快速开始（Windows PowerShell 5.1）
+## 三、安装与快速开始
 
-将 [config/h4_user_config.example.json](config/h4_user_config.example.json) 复制为根目录下的 `h4_user_config.json`（已被 `.gitignore` 忽略，不会上传仓库），按需填入 `api.api_key` 与场景路径：
+### 1. 安装依赖（Python 3.10+）
 
-```powershell
+```bash
+pip install -r requirements.txt
+```
+
+如需运行在线 LLM / Vision 实验，将 [config/h4_user_config.example.json](config/h4_user_config.example.json) 复制为根目录下的 `h4_user_config.json`（已被 `.gitignore` 忽略，绝不会入库）并填入 `api.api_key`。
+
+### 2. 常用命令（Windows PowerShell / Linux / macOS）
+
+```bash
 # 1) 脱敏配置体检（不启仿真、不发网络请求）
-python launch_h4.py --dry-run
+python scripts/launch_h4.py --dry-run
 
 # 2) 一键静态编译 + 全部 15 个离线自测套件（零外网）
-python run_tests.py
+python scripts/run_tests.py
 
 # 3) 零 API 离线试跑双隧道全流程
-python launch_h4.py --offline --procedure acl:dual_tunnel --run-id h4_offline_dual
+python scripts/launch_h4.py --offline --procedure acl:dual_tunnel --run-id h4_offline_dual
 
 # 4) 填好 api.api_key 并将 api.allow_api 设为 true 后正式联网运行
-python launch_h4.py --run-id h4_api_01
+python scripts/launch_h4.py --run-id h4_api_01
 
 # 5) 命令行临时切换消融开关（示例）
-python launch_h4.py --run-id h4_gui_01 --cockpit-mode gui_click --thinking-policy adaptive --parallel-tools
+python scripts/launch_h4.py --run-id h4_gui_01 --cockpit-mode gui_click --thinking-policy adaptive --parallel-tools
 
 # 6) 运维：刷新实验台账 / 清理临时产物 / 推送前隐私体检
 python src/governance/h4_run_manager.py rebuild-index
@@ -96,9 +114,16 @@ python src/governance/h4_run_manager.py privacy-check
 
 ---
 
-## 四、实测样例与版本记录
+## 四、实测样图与实验报告
 
 - **视觉驾驶舱样图**：[AR/SoM 叠加版](artifacts/sample_cockpit_1280x960_ar.png) · [无叠加对照版](artifacts/sample_cockpit_1280x960_raw.png)
 - **离线消融基准**：[ablation_report.md](artifacts/ablation_report.md) · [ablation_summary.json](artifacts/ablation_summary.json)
 - **历史实验总账**：[EXPERIMENTS_INDEX.md](artifacts/reports/EXPERIMENTS_INDEX.md)
-- **当前版本**：`H4.7 (v9.1.1)` — 完整历史变更记录请见 [docs/CHANGELOG.md](docs/CHANGELOG.md)。
+
+---
+
+## 五、引用与许可
+
+- **学术引用**：仓库内置标准 [CITATION.cff](CITATION.cff)，可直接通过 GitHub 右侧栏 **"Cite this repository"** 导出 BibTeX / APA 引用格式。
+- **开源协议**：本项目基于 **[MIT License](LICENSE)** 开源。
+- **科研免责声明**：本项目仅用于机器人仿真与大模型安全控制学术研究，**非临床医疗器械，严禁用于任何真实临床诊断或手术操作**（详见 [SECURITY.md](SECURITY.md)）。

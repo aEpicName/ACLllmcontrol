@@ -4,19 +4,19 @@
 常用命令
 --------
 1. 检查当前配置（不启动仿真、不发请求，密钥自动脱敏）：
-   python launch_h4.py --dry-run
+   python scripts/launch_h4.py --dry-run
 
 2. 零 API 离线试跑（强制关闭联网、切为 rules/script，不消耗额度）：
-   python launch_h4.py --offline --smoke-ticks 15
+   python scripts/launch_h4.py --offline --smoke-ticks 15
 
-3. 离线跑完完整 align_recheck / survey 流程：
-   python launch_h4.py --offline --procedure acl:align_recheck --run-id h4_offline_ar
+3. 离线跑完完整 align_recheck / survey / dual_tunnel 流程：
+   python scripts/launch_h4.py --offline --procedure acl:dual_tunnel --run-id h4_offline_dual
 
 4. 填好 `h4_user_config.json` 里的 `api.api_key` 且 `api.allow_api=true` 后直接联网运行：
-   python launch_h4.py --run-id h4_api_01
+   python scripts/launch_h4.py --run-id h4_api_01
 
 5. 命令行临时覆盖消融档位（无需改 JSON）：
-   python launch_h4.py --run-id h4_gui_01 --cockpit-mode gui_click --thinking-policy adaptive --parallel-tools
+   python scripts/launch_h4.py --run-id h4_gui_01 --cockpit-mode gui_click --thinking-policy adaptive --parallel-tools
 """
 import argparse
 import json
@@ -25,11 +25,12 @@ import sys
 import time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
+_ROOT = Path(__file__).resolve().parent.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
 from src._paths import CONFIG_DIR, H4_ROOT, bootstrap as _bootstrap_h4, find_config_file  # noqa: E402
 _bootstrap_h4()
+HERE = H4_ROOT
 DEFAULT_CONFIG_PATH = find_config_file("h4_user_config.json") if (H4_ROOT / "h4_user_config.json").is_file() or (CONFIG_DIR / "h4_user_config.json").is_file() else (H4_ROOT / "h4_user_config.json")
 _KEY_PLACEHOLDERS = {
     "",

@@ -1,0 +1,71 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "acl-llm-control"
+version = "4.7.0"
+description = "LLM-led safe control, multimodal visual cockpit, and high-reliability organizational governance framework for UR5e + MuJoCo dual-tunnel ACL surgical robotics."
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+authors = [
+    { name = "hmmmmmm555" },
+]
+keywords = [
+    "surgical-robotics",
+    "llm-control",
+    "mujoco",
+    "ur5e",
+    "acl-reconstruction",
+    "control-barrier-function",
+    "high-reliability-organization",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Scientific/Engineering :: Medical Science Apps.",
+    "Topic :: Scientific/Engineering :: Robotics",
+]
+dependencies = [
+    "numpy>=1.24.0",
+    "scipy>=1.10.0",
+    "mujoco>=3.0.0",
+    "pillow>=10.0.0",
+    "matplotlib>=3.7.0",
+    "httpx>=0.25.0",
+    "opencv-python>=4.8.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.4.0",
+    "ruff>=0.4.0",
+    "pyyaml>=6.0.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/hmmmmmm555/ACLllmcontrol"
+Repository = "https://github.com/hmmmmmm555/ACLllmcontrol"
+Issues = "https://github.com/hmmmmmm555/ACLllmcontrol/issues"
+Changelog = "https://github.com/hmmmmmm555/ACLllmcontrol/blob/main/CHANGELOG.md"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+exclude = ["runs", "__pycache__"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["selftest_*.py", "test_*.py"]
