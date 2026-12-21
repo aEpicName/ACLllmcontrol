@@ -26,7 +26,11 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-DEFAULT_CONFIG_PATH = HERE / "h4_user_config.json"
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+from src._paths import CONFIG_DIR, H4_ROOT, bootstrap as _bootstrap_h4, find_config_file  # noqa: E402
+_bootstrap_h4()
+DEFAULT_CONFIG_PATH = find_config_file("h4_user_config.json") if (H4_ROOT / "h4_user_config.json").is_file() or (CONFIG_DIR / "h4_user_config.json").is_file() else (H4_ROOT / "h4_user_config.json")
 _KEY_PLACEHOLDERS = {
     "",
     "YOUR_DEEPSEEK_API_KEY_HERE",
@@ -59,7 +63,7 @@ def load_user_config(path=None):
     p = Path(path) if path else DEFAULT_CONFIG_PATH
     if not p.is_file():
         raise SystemExit(
-            "找不到配置文件：%s\n可先将 h4_user_config.example.json 复制为 h4_user_config.json 并填写 api_key。"
+            "找不到配置文件：%s\n可先将 config/h4_user_config.example.json 复制为 h4_user_config.json 并填写 api_key。"
             % p
         )
     try:
@@ -169,9 +173,9 @@ def build_run_config(doc, args):
 
     case_path = str(args.case_path or run_s.get("case_path") or "").strip()
     if not case_path and cfg.procedure == "survey":
-        case_path = str(HERE / "survey_case.json")
+        case_path = str(find_config_file("survey_case.json"))
     elif not case_path and cfg.procedure == "acl:dual_tunnel":
-        case_path = str(HERE / "acl_dual_tunnel_case.json")
+        case_path = str(find_config_file("acl_dual_tunnel_case.json"))
     if case_path:
         cfg.case_path = case_path
     if cfg.procedure == "acl:dual_tunnel":

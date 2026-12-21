@@ -15,8 +15,15 @@
 """
 import json
 import os
+import sys
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+_H4_ROOT = Path(__file__).resolve().parents[2]
+if str(_H4_ROOT) not in sys.path:
+    sys.path.insert(0, str(_H4_ROOT))
+from src._paths import CONFIG_DIR as _CONFIG_DIR, H4_ROOT as _H4_DIR, find_config_file as _find_cfg  # noqa: E402
+
+HERE = str(_H4_DIR)
 KEY_FILE = os.path.join(HERE, "api_key.txt")
 DEFAULT_BASE_URL = "https://api.deepseek.com"
 DEFAULT_MODEL = "deepseek-flash"
@@ -63,7 +70,7 @@ def _find_key_file():
     return None
 
 
-USER_CONFIG_FILE = os.path.join(HERE, "h4_user_config.json")
+USER_CONFIG_FILE = str(_find_cfg("h4_user_config.json"))
 _KEY_PLACEHOLDERS = {
     "", "YOUR_DEEPSEEK_API_KEY_HERE", "YOUR_API_KEY_HERE",
     "sk-xxx", "sk-...", "REPLACE_ME",

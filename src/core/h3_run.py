@@ -12,6 +12,12 @@ import sys
 import time
 from pathlib import Path
 
+_H4_ROOT = Path(__file__).resolve().parents[2]
+if str(_H4_ROOT) not in sys.path:
+    sys.path.insert(0, str(_H4_ROOT))
+from src._paths import RUNS_DIR as _RUNS_DIR, bootstrap as _bootstrap_h4, find_config_file as _find_cfg  # noqa: E402
+_bootstrap_h4()
+
 import numpy as np
 import mujoco
 
@@ -121,7 +127,7 @@ class Runtime(object):
         self.proc = P.get(_proc_id_from(cfg))
         _case_src = getattr(cfg, "case_path", "") or str(C.MARKERS_CFG)
         if not getattr(cfg, "case_path", "") and self.proc.id == "acl:dual_tunnel":
-            _default_dual = Path(__file__).resolve().parent / "acl_dual_tunnel_case.json"
+            _default_dual = _find_cfg("acl_dual_tunnel_case.json")
             if _default_dual.is_file():
                 _case_src = str(_default_dual)
         self.case = self.proc.load_case(_case_src, plan_id=cfg.run_id)
@@ -2174,7 +2180,7 @@ def run(cfg, out_root=None, allow_reuse=False):
     审查第 8 条：原实现 `mkdir(exist_ok=True)`，加上 EventLog 启动即清空事件文件，
     同号重跑会静默覆盖旧证据（交付文档里的复跑命令正好用了已存在的运行号）。
     """
-    out_root = Path(out_root or (Path(__file__).resolve().parent / "runs"))
+    out_root = Path(out_root or _RUNS_DIR)
     out_dir = out_root / cfg.run_id
     if out_dir.exists() and any(out_dir.iterdir()) and not allow_reuse:
         raise SystemExit(
@@ -2345,7 +2351,7 @@ if __name__ == "__main__":
             c.use_api6_cams = True
             c.dual_bone_scene = True
             if not getattr(a, "case_path", None):
-                c.case_path = str(Path(__file__).resolve().parent / "acl_dual_tunnel_case.json")
+                c.case_path = str(_find_cfg("acl_dual_tunnel_case.json"))
         if getattr(_proc, "mode", ""):
             c.task = _proc.mode          # 让任务字典与术式同源
             a.task = _proc.mode

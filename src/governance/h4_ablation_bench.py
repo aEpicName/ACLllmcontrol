@@ -17,10 +17,11 @@ from pathlib import Path
 import numpy as np
 
 os.environ["DSH_R5_ALLOW_API"] = "0"
-HERE = Path(__file__).resolve().parent
-PROJECT_ROOT = HERE.parents[2]   # <PROJECT_ROOT>
-if str(HERE) not in sys.path:
-    sys.path.insert(0, str(HERE))
+_H4_ROOT = Path(__file__).resolve().parents[2]
+if str(_H4_ROOT) not in sys.path:
+    sys.path.insert(0, str(_H4_ROOT))
+from src._paths import ARTIFACTS_DIR as ART_DIR, H4_ROOT as HERE, PROJECT_ROOT, bootstrap as _bootstrap_h4  # noqa: E402
+_bootstrap_h4()
 
 # 若用户未手动设置 MuJoCo 路径环境变量，则自动指向 ACL90s 标准场景（沿用 h3_core 默认 H2_markers_nc/markers.json）
 os.environ.setdefault("E6C_SRC_XML", str(PROJECT_ROOT / "11" / "universal_robots_ur5e" / "_acl90s_base.xml"))

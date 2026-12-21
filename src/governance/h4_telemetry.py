@@ -19,6 +19,12 @@ import os
 import sys
 from pathlib import Path
 
+_H4_ROOT = Path(__file__).resolve().parents[2]
+if str(_H4_ROOT) not in sys.path:
+    sys.path.insert(0, str(_H4_ROOT))
+from src._paths import bootstrap as _bootstrap_h4  # noqa: E402
+_bootstrap_h4()
+
 # DeepSeek-V4.1-Flash 官方美元定价（每百万 token，分谷时 Off-Peak / 峰时 Peak）
 # 谷时：周末、中国法定节假日及工作日 01:00-04:00 / 06:00-10:00 UTC 之外（即北京时间 09:00-12:00 / 14:00-18:00 为峰时）
 DEFAULT_PRICING = {

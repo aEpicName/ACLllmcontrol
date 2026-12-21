@@ -4,6 +4,11 @@ import sys
 
 import numpy as np
 
+import sys as _sys_boot
+from pathlib import Path as _Path_boot
+if str(_Path_boot(__file__).resolve().parent) not in _sys_boot.path:
+    _sys_boot.path.insert(0, str(_Path_boot(__file__).resolve().parent))
+import _bootstrap as _H4B  # noqa: E402
 import h6_case_plan as P
 
 N = {"ok": 0, "bad": 0}

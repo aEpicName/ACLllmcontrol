@@ -6,12 +6,17 @@
 所以这里有一条专门的断言：**在内存里现造一个新术式**，不新增任何文件，
 只给一个执行器 callable，就必须能注册、校验通过、并绑定成功。
 """
+import sys as _sys_boot
+from pathlib import Path as _Path_boot
+if str(_Path_boot(__file__).resolve().parent) not in _sys_boot.path:
+    _sys_boot.path.insert(0, str(_Path_boot(__file__).resolve().parent))
+import _bootstrap as _H4B  # noqa: E402
 import sys
 from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 N = {"ok": 0, "bad": 0}
@@ -329,7 +334,7 @@ def t_boundary():
         ck("缺实现的动作在绑定时报错", "no_such_act" in str(exc), str(exc)[:80])
 
     # 核心文件里不该再出现术式专有的动作名判断
-    core = (HERE / "h4_controller.py").read_text(encoding="utf-8")
+    core = _H4B.find_src_file("h4_controller.py").read_text(encoding="utf-8")
     ck("主循环不再按 tunnel_sim 分叉", '== "tunnel_sim"' not in core)
     ck("主循环不再有 elif action == 动作名 的分派链",
        'elif action == "FEED"' not in core and 'elif action == "ALIGN"' not in core)

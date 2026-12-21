@@ -8,12 +8,17 @@
 评审方明确指出"只测注册或只跑 align_recheck 覆盖不到回归"，
 所以这一份里没有一条是"检查源码里有没有某个字符串"。
 """
+import sys as _sys_boot
+from pathlib import Path as _Path_boot
+if str(_Path_boot(__file__).resolve().parent) not in _sys_boot.path:
+    _sys_boot.path.insert(0, str(_Path_boot(__file__).resolve().parent))
+import _bootstrap as _H4B  # noqa: E402
 import sys
 from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 N = {"ok": 0, "bad": 0}

@@ -9,7 +9,7 @@
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 N = {"ok": 0, "bad": 0}
@@ -52,6 +52,11 @@ class _Clock(object):
         return self.t
 
 
+import sys as _sys_boot
+from pathlib import Path as _Path_boot
+if str(_Path_boot(__file__).resolve().parent) not in _sys_boot.path:
+    _sys_boot.path.insert(0, str(_Path_boot(__file__).resolve().parent))
+import _bootstrap as _H4B  # noqa: E402
 import h4_bus as B
 
 head("告警工单：归并、销账、超时")

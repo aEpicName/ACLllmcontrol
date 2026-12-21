@@ -29,6 +29,12 @@ import re
 import sys
 from pathlib import Path
 
+_H4_ROOT = Path(__file__).resolve().parents[2]
+if str(_H4_ROOT) not in sys.path:
+    sys.path.insert(0, str(_H4_ROOT))
+from src._paths import bootstrap as _bootstrap_h4  # noqa: E402
+_bootstrap_h4()
+
 import h3_llm_client as C
 
 

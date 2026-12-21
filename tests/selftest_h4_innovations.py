@@ -10,6 +10,11 @@
 5. h4_error_budget.py   : 4 标记 SVD 共面病态监测、解析三角化误差公式、6 项误差预算 RSS 分解
 6. 端到端集成           : H4Controller 驾驶舱拦截 + 幻觉阻断 + CBF 过滤 + h5_replay 逐字节重放核验
 """
+import sys as _sys_boot
+from pathlib import Path as _Path_boot
+if str(_Path_boot(__file__).resolve().parent) not in _sys_boot.path:
+    _sys_boot.path.insert(0, str(_Path_boot(__file__).resolve().parent))
+import _bootstrap as _H4B  # noqa: E402
 import io
 import json
 import math
@@ -22,7 +27,7 @@ from pathlib import Path
 import numpy as np
 
 os.environ["DSH_R5_ALLOW_API"] = "0"
-HERE = os.path.dirname(os.path.abspath(__file__))
+HERE = str(_H4B.H4_ROOT)
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
@@ -925,7 +930,7 @@ def test_launcher_and_user_config():
     check(LH.mask_key("sk-abcdef123456") == "sk-a****3456", "valid key masked cleanly")
 
     # 2) 示例模板默认 allow_api=False（安全离线），且用户配置文件可正常加载
-    ex_doc, ex_path = LH.load_user_config(Path(HERE) / "h4_user_config.example.json")
+    ex_doc, ex_path = LH.load_user_config(_H4B.find_config_file("h4_user_config.example.json"))
     check(ex_path.is_file() and (ex_doc.get("api") or {}).get("allow_api") is False,
           "h4_user_config.example.json exists and defaults to allow_api=False")
     doc, path = LH.load_user_config()
@@ -1254,7 +1259,7 @@ def test_h45_dual_tunnel_governance():
           "H4.5: RunConfig.strict_no_truth_fallback defaults to True")
 
     # 2) 双隧道病例解析与双骨切换
-    dual_path = Path(HERE) / "acl_dual_tunnel_case.json"
+    dual_path = _H4B.find_config_file("acl_dual_tunnel_case.json")
     case = CP.load(str(dual_path), plan_id="st-dual")
     check(case.ready and case.n_tunnels() == 2 and case.active_bone() == "tibia"
           and (case.active_tunnel() or {}).get("id") == "tibial",

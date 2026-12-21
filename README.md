@@ -1,7 +1,7 @@
 # H4 — LLM 主导的通用骨穿刺机器人安全控制、视觉驾驶舱与高可靠治理框架（H4.7）
 
 > 本目录是 `H3v1` 冻结基线的全新创新迭代版本（独立目录，未修改 `H3v1` 任何文件）。  
-> 完整前沿调研与论文消融设计见 [RESEARCH_AND_DESIGN.md](RESEARCH_AND_DESIGN.md)；外部历史依赖清单见 [DEPENDENCIES.md](DEPENDENCIES.md)；历史实验总账与单次运行报告汇总见 [artifacts/reports/EXPERIMENTS_INDEX.md](artifacts/reports/EXPERIMENTS_INDEX.md)。
+> 完整前沿调研与论文消融设计见 [docs/RESEARCH_AND_DESIGN.md](docs/RESEARCH_AND_DESIGN.md)；外部历史依赖清单见 [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)；历史实验总账与单次运行报告汇总见 [artifacts/reports/EXPERIMENTS_INDEX.md](artifacts/reports/EXPERIMENTS_INDEX.md)。
 
 ---
 
@@ -31,23 +31,43 @@ H4 完整继承 `H3v1` 的四层解耦架构（术式声明 / 流程规划游标
 
 ---
 
-## 二、新增与关键文件清单
+## 二、仓库目录结构与核心文件清单
 
-### 1. H4 新增创新模块（核心治理/安全/视觉/规划/追踪模块 + 启动配置/入口 + 测试/基准脚本 + 2 份文档）
-- `h4_user_config.json`（不入库，模板见 [h4_user_config.example.json](h4_user_config.example.json)）：用户统一配置文件，集中填写 `api.api_key`、`api.allow_api`、MuJoCo 场景路径与全部 H4 消融参数（已加入 [.gitignore](.gitignore) 防止密钥误提交）。
+```text
+ACLllmcontrol/
+├── README.md                  # 项目总览、架构说明与变更日志
+├── .gitignore                 # 严格排除密钥配置、本地 runs/ 与缓存
+├── launch_h4.py               # 统一启动入口（离线/在线/消融 CLI）
+├── run_tests.py               # 一键静态检查 + 全部 15 个离线自测入口
+├── config/                    # 配置模板与双隧道/多点病例定义
+├── docs/                      # 前沿调研报告与外部依赖清单
+├── src/
+│   ├── _paths.py              # 统一路径解析与模块自动引导
+│   ├── core/                  # 物理仿真、双骨导航、授权、逆解、主循环与客户端 (h3_*.py, scene_adapter.py)
+│   ├── procedures/            # 术式与动作声明层 (procedure*.py, actions.py)
+│   ├── workflow/              # 阶段图规划、独占游标、病例与配准渲染 (h6_*.py)
+│   ├── governance/            # H4–H4.7 创新治理、护栏、避障、驾驶舱、认知路由与总控 (h4_*.py)
+│   └── audit/                 # 字节级留痕、审计、离线回放与归档冻结 (h5_*.py, mark_frozen.py)
+├── tests/                     # 全部 15 个离线测试套件 (selftest_*.py)
+└── artifacts/                 # 驾驶舱实测样图、消融基准与精简中文实验报告汇总
+```
+
+### 1. H4–H4.7 核心创新与入口模块
+- `h4_user_config.json`（不入库，模板见 [config/h4_user_config.example.json](config/h4_user_config.example.json)）：用户统一配置文件，集中填写 `api.api_key`、`api.allow_api`、MuJoCo 场景路径与全部 H4 消融参数（已加入 [.gitignore](.gitignore) 防止密钥误提交）。
 - [launch_h4.py](launch_h4.py)：H4 统一启动入口，读取 `h4_user_config.json`、自动脱敏打印配置、支持 `--dry-run` / `--offline` 及所有 H4–H4.7 消融命令行覆盖项，密钥仅在进程内存中传递给客户端，绝不落盘到 `runs/<run_id>/config.json`。
-- [h4_governance.py](h4_governance.py)：**LLM 主导的高可靠组织管理层**——直线-参谋 RACI、例外管理 MBE、安灯拉绳与 PDCA 闭环工单、动态 FMEA（`RPN = S×O×D` 与四级态势）、LLM 主导权变授权与步长缩放（`L1–L4` & `step_scale`）、WHO 阶段门控四眼双签（`SIGN_IN` / `TIME_OUT_FEED` / `TIME_OUT_TUNNEL_SWITCH` / `SIGN_OUT`）及有界 HRO 魔鬼代言人质询。
-- [h4_obstacle_planner.py](h4_obstacle_planner.py)：零真值底层多候选避障规划器（`direct` / `elevated_arc` / `repulsive_detour`，支持术中禁飞障碍球）与高频底层安全监测器（腿移/屈膝角/骨外避障间隙）。
-- [procedure_acl_dual.py](procedure_acl_dual.py) & [acl_dual_tunnel_case.json](acl_dual_tunnel_case.json)：真实临床双隧道解剖 ACL 重建术式（26 mm 胫骨隧道 + 36 mm 独立股骨隧道，37° 解剖夹角，9 通道 HSV 零重叠双骨追踪）。
-- [h4_telemetry.py](h4_telemetry.py) & [h4_run_manager.py](h4_run_manager.py)：运行级全量信息采集、思考链日志、Token/成本核算、跨实验台账索引、中间产物安全清理与一键审计。
-- [h4_cockpit.py](h4_cockpit.py)：`1280×960` 手术视觉驾驶舱合成器、零真值 MuJoCo 3D→2D AR+SoM 投影、像素/`[0..1000]` 确定性按钮点击反解、相机 ROI 局部高清裁切、单图消息组包与抗欺骗解析。
-- [h4_shield.py](h4_shield.py)：RoboGuard 上下文时序不变式校验（`check_action`）、候选避障方案根信任否决（`check_plan_choice`）、虚拟夹具离散 CBF 短段滤波器（`filter_segment`）、代码侧模型自报幻觉复算闸门（`verify_claims`）。
-- [h4_deepseek_agent.py](h4_deepseek_agent.py)：`CognitiveRouter` 双速思考路由器、`SurgicalToolBox` **8 个只读确定性诊断工具**（含 `inspect_obstacle_plans` 与 `inspect_risk_posture`）、遵循严格 `tool_call_id` 回环的并行工具调用引擎 `run_parallel_tool_loop`。
-- [h4_recovery.py](h4_recovery.py)：SRT-H 风格有界闭环恢复引擎（`GEOMETRY_REALIGN` / `OCCLUSION_MICRO_RETREAT` / `STALE_OBS_REOBSERVE` / `SHIELD_VETO_ADJUST`），骨内严格禁止非轴向退避，预算耗尽升级 `REVIEW`。
-- [h4_error_budget.py](h4_error_budget.py)：4 标识物 SVD 构型病态与共面监测（`marker_svd_metrics`）、解析三角化深度误差 `analytical_triang_error_mm`、6 项误差预算分解器 `ErrorBudgetTracker` 与 **H4.7 `SPCControlChart` 统计过程控制图（EWMA + Western Electric 趋势规则）**。
-- [selftest_h4_innovations.py](selftest_h4_innovations.py)：H4–H4.7 创新架构 **181 项离线断言自检**（全模块 + 控制器集成 + `h5_replay` 逐字节重放验证）。
-- [h4_ablation_bench.py](h4_ablation_bench.py)：真实 MuJoCo 三相机驾驶舱渲染与 5 组 × 120 场景离线消融基准脚本。
-- [RESEARCH_AND_DESIGN.md](RESEARCH_AND_DESIGN.md)：前沿文献、Skydive/DeepSeek 调研与论文消融设计文档。
+- [run_tests.py](run_tests.py)：一键静态编译、AST 语法核验与全部 15 个离线自测套件运行器。
+- [src/governance/h4_governance.py](src/governance/h4_governance.py)：**LLM 主导的高可靠组织管理层**——直线-参谋 RACI、例外管理 MBE、安灯拉绳与 PDCA 闭环工单、动态 FMEA（`RPN = S×O×D` 与四级态势）、LLM 主导权变授权与步长缩放（`L1–L4` & `step_scale`）、WHO 阶段门控四眼双签（`SIGN_IN` / `TIME_OUT_FEED` / `TIME_OUT_TUNNEL_SWITCH` / `SIGN_OUT`）及有界 HRO 魔鬼代言人质询。
+- [src/governance/h4_obstacle_planner.py](src/governance/h4_obstacle_planner.py)：零真值底层多候选避障规划器（`direct` / `elevated_arc` / `repulsive_detour`，支持术中禁飞障碍球）与高频底层安全监测器（腿移/屈膝角/骨外避障间隙）。
+- [src/procedures/procedure_acl_dual.py](src/procedures/procedure_acl_dual.py) & [config/acl_dual_tunnel_case.json](config/acl_dual_tunnel_case.json)：真实临床双隧道解剖 ACL 重建术式（26 mm 胫骨隧道 + 36 mm 独立股骨隧道，37° 解剖夹角，9 通道 HSV 零重叠双骨追踪）。
+- [src/governance/h4_telemetry.py](src/governance/h4_telemetry.py) & [src/governance/h4_run_manager.py](src/governance/h4_run_manager.py)：运行级全量信息采集、思考链日志、Token/成本核算、跨实验台账索引、中间产物安全清理、一键审计与推送前隐私安全体检（`privacy-check`）。
+- [src/governance/h4_cockpit.py](src/governance/h4_cockpit.py)：`1280×960` 手术视觉驾驶舱合成器、零真值 MuJoCo 3D→2D AR+SoM 投影、像素/`[0..1000]` 确定性按钮点击反解、相机 ROI 局部高清裁切、单图消息组包与抗欺骗解析。
+- [src/governance/h4_shield.py](src/governance/h4_shield.py)：RoboGuard 上下文时序不变式校验（`check_action`）、候选避障方案根信任否决（`check_plan_choice`）、虚拟夹具离散 CBF 短段滤波器（`filter_segment`）、代码侧模型自报幻觉复算闸门（`verify_claims`）。
+- [src/governance/h4_deepseek_agent.py](src/governance/h4_deepseek_agent.py)：`CognitiveRouter` 双速思考路由器、`SurgicalToolBox` **8 个只读确定性诊断工具**（含 `inspect_obstacle_plans` 与 `inspect_risk_posture`）、遵循严格 `tool_call_id` 回环的并行工具调用引擎 `run_parallel_tool_loop`。
+- [src/governance/h4_recovery.py](src/governance/h4_recovery.py)：SRT-H 风格有界闭环恢复引擎（`GEOMETRY_REALIGN` / `OCCLUSION_MICRO_RETREAT` / `STALE_OBS_REOBSERVE` / `SHIELD_VETO_ADJUST`），骨内严格禁止非轴向退避，预算耗尽升级 `REVIEW`。
+- [src/governance/h4_error_budget.py](src/governance/h4_error_budget.py)：4 标识物 SVD 构型病态与共面监测（`marker_svd_metrics`）、解析三角化深度误差 `analytical_triang_error_mm`、6 项误差预算分解器 `ErrorBudgetTracker` 与 **H4.7 `SPCControlChart` 统计过程控制图（EWMA + Western Electric 趋势规则）**。
+- [tests/selftest_h4_innovations.py](tests/selftest_h4_innovations.py)：H4–H4.7 创新架构 **181 项离线断言自检**（全模块 + 控制器集成 + `h5_replay` 逐字节重放验证）。
+- [src/governance/h4_ablation_bench.py](src/governance/h4_ablation_bench.py)：真实 MuJoCo 三相机驾驶舱渲染与 5 组 × 120 场景离线消融基准脚本。
+- [docs/RESEARCH_AND_DESIGN.md](docs/RESEARCH_AND_DESIGN.md) & [docs/DEPENDENCIES.md](docs/DEPENDENCIES.md)：前沿调研、消融设计与外部历史依赖说明。
 - 实测产出（`artifacts/`）：
   - [sample_cockpit_1280x960_ar.png](artifacts/sample_cockpit_1280x960_ar.png)（真实 MuJoCo 3 相机 + AR/SoM 驾驶舱）
   - [sample_cockpit_1280x960_raw.png](artifacts/sample_cockpit_1280x960_raw.png)（关闭 AR/SoM 对照）
@@ -55,20 +75,20 @@ H4 完整继承 `H3v1` 的四层解耦架构（术式声明 / 流程规划游标
   - [EXPERIMENTS_INDEX.md](artifacts/reports/EXPERIMENTS_INDEX.md)（历次离线/模拟/实盘实验总账与精简中文报告汇总）
 
 ### 2. 在 H3v1 基线上扩展集成的核心文件（7 个）
-- [h3_config.py](h3_config.py)：新增 H4–H4.7 全部配置与消融开关（默认 `strict_no_truth_fallback=True`、`enable_spc_fmea=True`、`enable_dynamic_delegation=True`）。
-- [h3_llm_client.py](h3_llm_client.py)：`build_body()` 支持可选顶层 `thinking`、`tools`、`tool_choice`（默认不设 `max_tokens`，100% 向后兼容）。
-- [h4_vision_client.py](h4_vision_client.py)：`build_messages()` 支持可选顶层 `thinking`。
-- [h6_planner.py](h6_planner.py)：`plan()` 透传 `thinking`（默认由 `CognitiveRouter` 路由至 System-2 `enabled`）。
-- [h5_replay.py](h5_replay.py)：重放重建自动保留 `body_gz` 中的 `thinking` / `tools` / `tool_choice`，确保新旧归档及单图驾驶舱归档均逐字节匹配。
-- [h4_controller.py](h4_controller.py)：全链路集成安全护栏、避障审批、高低频监测、SPC+FMEA、LLM 主导权变授权、WHO 四眼双签与魔鬼代言人质询。
-- [h3_run.py](h3_run.py)：双骨场景、穿刺前行进安灯刹停、自动遥测导出与消融 CLI 参数。
+- [src/core/h3_config.py](src/core/h3_config.py)：新增 H4–H4.7 全部配置与消融开关（默认 `strict_no_truth_fallback=True`、`enable_spc_fmea=True`、`enable_dynamic_delegation=True`）。
+- [src/core/h3_llm_client.py](src/core/h3_llm_client.py)：`build_body()` 支持可选顶层 `thinking`、`tools`、`tool_choice`（默认不设 `max_tokens`，100% 向后兼容）。
+- [src/governance/h4_vision_client.py](src/governance/h4_vision_client.py)：`build_messages()` 支持可选顶层 `thinking`。
+- [src/workflow/h6_planner.py](src/workflow/h6_planner.py)：`plan()` 透传 `thinking`（默认由 `CognitiveRouter` 路由至 System-2 `enabled`）。
+- [src/audit/h5_replay.py](src/audit/h5_replay.py)：重放重建自动保留 `body_gz` 中的 `thinking` / `tools` / `tool_choice`，确保新旧归档及单图驾驶舱归档均逐字节匹配。
+- [src/governance/h4_controller.py](src/governance/h4_controller.py)：全链路集成安全护栏、避障审批、高低频监测、SPC+FMEA、LLM 主导权变授权、WHO 四眼双签与魔鬼代言人质询。
+- [src/core/h3_run.py](src/core/h3_run.py)：双骨场景、穿刺前行进安灯刹停、自动遥测导出与消融 CLI 参数。
 
 ---
 
 ## 三、快速运行与验证命令（Windows PowerShell 5.1）
 
-### 0. 一键启动入口（推荐）
-打开本地 `h4_user_config.json`（从 [h4_user_config.example.json](h4_user_config.example.json) 复制），把 DeepSeek Key 填进 `api.api_key`：
+### 0. 一键启动与运维入口（推荐）
+打开本地 `h4_user_config.json`（从 [config/h4_user_config.example.json](config/h4_user_config.example.json) 复制），把 DeepSeek Key 填进 `api.api_key`：
 ```powershell
 Set-Location '<PROJECT_ROOT>\experiments\results\H4'
 
@@ -84,48 +104,29 @@ python launch_h4.py --run-id h4_api_01
 # 4) 命令行临时切换消融档位（无需改 JSON）
 python launch_h4.py --run-id h4_gui_01 --cockpit-mode gui_click --thinking-policy adaptive --parallel-tools
 
-# 5) 文件管理、缓存清理与推送前隐私/密钥安全体检
-python h4_run_manager.py rebuild-index
-python h4_run_manager.py clean
-python h4_run_manager.py privacy-check
+# 5) 一键全量静态检查 + 全部 15 个离线自测套件（零外网）
+python run_tests.py
+
+# 6) 文件管理、缓存/临时XML清理与推送前隐私安全体检
+python src/governance/h4_run_manager.py rebuild-index
+python src/governance/h4_run_manager.py clean --clean-xml
+python src/governance/h4_run_manager.py privacy-check
 ```
 
-### 1. 运行 H4 新增创新自检（181 条断言）
+### 1. 单独运行 H4 创新自检（181 条断言）或消融基准
 ```powershell
 $env:DSH_R5_ALLOW_API='0'
-Set-Location '<PROJECT_ROOT>\experiments\results\H4'
-python selftest_h4_innovations.py
+python tests/selftest_h4_innovations.py
+python src/governance/h4_ablation_bench.py
 ```
 
-### 2. 运行全部 15 个离线自检套件
-```powershell
-$env:DSH_R5_ALLOW_API='0'
-Set-Location '<PROJECT_ROOT>\experiments\results\H4'
-$tests = @(
-  'selftest_h3.py','selftest_h5.py','selftest_h6.py','selftest_exec.py',
-  'selftest_guard.py','selftest_pause.py','selftest_procedure.py',
-  'selftest_r5_regression.py','selftest_review.py','selftest_review3.py',
-  'selftest_review4.py','selftest_review5.py','selftest_survey.py',
-  'selftest_warn.py','selftest_h4_innovations.py'
-)
-foreach ($t in $tests) { python $t; Write-Output "$t -> RC=$LASTEXITCODE" }
-```
-> 注：`selftest_h5.py` 与 `selftest_r5_regression.py` 依赖历史外网归档目录，在无 `runs/` 目录下返回 `RC=3 (SKIP)` 属预期行为。
-
-### 3. 运行真实 MuJoCo 三相机驾驶舱渲染与 5 组消融基准
-```powershell
-$env:DSH_R5_ALLOW_API='0'
-Set-Location '<PROJECT_ROOT>\experiments\results\H4'
-python h4_ablation_bench.py
-```
-
-### 4. H4 新增 CLI 消融开关示例（离线 `rules` 或后续用户显式开启真实 API）
+### 2. 直接调用主运行器（离线 `rules` 或消融开关示例）
 ```powershell
 $env:DSH_R5_ALLOW_API='0'
 $env:E6C_SRC_XML='<PROJECT_ROOT>\11\universal_robots_ur5e\_acl90s_base.xml'
 $env:V2_XML_OUT='<PROJECT_ROOT>\11\universal_robots_ur5e\_e6d_v2.xml'
 Remove-Item Env:H3_MARKERS_CFG -ErrorAction SilentlyContinue
-python h3_run.py --goal r5 --task tunnel_sim --main-mode rules --smoke-ticks 5 `
+python src/core/h3_run.py --goal r5 --task tunnel_sim --main-mode rules --smoke-ticks 5 `
   --thinking-policy adaptive --cockpit-mode hybrid_vision --parallel-tools
 ```
 支持开关：`--thinking-policy {adaptive,always_on,always_off,omit}`、`--cockpit-mode {off,hybrid_vision,gui_click}`、`--no-cockpit-ar`、`--parallel-tools`、`--no-shield`、`--no-recovery`。
@@ -133,6 +134,11 @@ python h3_run.py --goal r5 --task tunnel_sim --main-mode rules --smoke-ticks 5 `
 ---
 
 ## 四、修改记录（Changelog）
+
+### `2026-12-21 (v9.1)` — 模块化目录重构与推送前隐私治理
+- 将原根目录平铺的 66 个文件按架构职责整合为清晰的多层工程结构：根目录仅保留 **9 项**（`src/`、`config/`、`docs/`、`tests/`、`artifacts/`、`launch_h4.py`、`run_tests.py`、`README.md`、`.gitignore`）；
+- `src/` 细分为 5 个清晰子层（`core/`、`procedures/`、`workflow/`、`governance/`、`audit/`）并新增统一路径引导模块 [src/_paths.py](src/_paths.py)，零破坏兼容所有模块导入与 12 项历史外部依赖；
+- 新增一键全量静态编译 + 15 套件离线自测入口 [run_tests.py](run_tests.py) 与 `h4_run_manager.py privacy-check` / `clean --clean-xml`，全量复跑 **43/43 源码零报错、15/15 离线自测零失败（181 条 H4 创新断言全绿）**。
 
 ### `2026-12-21 (v9 / H4.7)` — LLM 主导的高可靠组织治理升级（SPC+动态FMEA / 权变动态控制跨度 / WHO 四眼双签 + HRO 魔鬼代言人）
 核心设计原则：**LLM 是手术的唯一直线主导者（Chief Surgeon）**；底层 SPC/FMEA、独立参谋 QA 与安全护栏只提供量化情报、领先预警与物理底线，绝不越权代替 LLM 下达手术指令。

@@ -9,7 +9,7 @@
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 N = {"ok": 0, "bad": 0}
@@ -41,6 +41,11 @@ class _Log(object):
         return sum(1 for r in self.rows if r["event"] == event)
 
 
+import sys as _sys_boot
+from pathlib import Path as _Path_boot
+if str(_Path_boot(__file__).resolve().parent) not in _sys_boot.path:
+    _sys_boot.path.insert(0, str(_Path_boot(__file__).resolve().parent))
+import _bootstrap as _H4B  # noqa: E402
 import h6_workflow as WF
 
 head("阶段图：暂停是控制权，不是流程权")

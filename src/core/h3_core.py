@@ -20,8 +20,11 @@ from pathlib import Path
 
 import numpy as np
 
-_HERE = Path(__file__).resolve().parent
-_ROOT = _HERE.parents[1]                     # 项目1/experiments
+_H4_ROOT = Path(__file__).resolve().parents[2]
+if str(_H4_ROOT) not in sys.path:
+    sys.path.insert(0, str(_H4_ROOT))
+from src._paths import EXPERIMENTS_ROOT as _ROOT, H4_ROOT as _HERE, bootstrap as _bootstrap_h4  # noqa: E402
+_bootstrap_h4()
 sys.path.insert(0, str(_ROOT / "results" / "H1_V3"))
 sys.path.insert(0, str(_ROOT / "results" / "E6_handcamera_v2"))
 sys.path.insert(0, str(_ROOT / "runners"))

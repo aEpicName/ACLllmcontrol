@@ -13,6 +13,11 @@
 
 不依赖网络，不依赖模型；需要 MuJoCo 的条目在缺库时跳过并明说。
 """
+import sys as _sys_boot
+from pathlib import Path as _Path_boot
+if str(_Path_boot(__file__).resolve().parent) not in _sys_boot.path:
+    _sys_boot.path.insert(0, str(_Path_boot(__file__).resolve().parent))
+import _bootstrap as _H4B  # noqa: E402
 import ast
 import copy
 import sys
@@ -20,7 +25,7 @@ from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 N = {"ok": 0, "bad": 0, "skip": 0}
@@ -221,7 +226,7 @@ def t_prereg_gate():
     reg.reason = "Q_UNAVAILABLE"
     ck("valid=True 但 independent=False 是可能的（这正是漏洞来源）",
        bool(reg.valid) and not bool(reg.independent))
-    src = (HERE / "h3_run.py").read_text(encoding="utf-8")
+    src = _H4B.find_src_file("h3_run.py").read_text(encoding="utf-8")
     ck("h3_run 里 prereg_done 只在 independent 为真时置位",
        '_indep = bool(getattr(_reg, "independent", False))' in src
        and "if not _indep:" in src)
@@ -229,7 +234,7 @@ def t_prereg_gate():
        "q_err_mm=(None if _qerr is None" in src)
     ck("预定位被推迟到独立核验之后",
        "PREPOSITION_DEFERRED" in src and "self._begin_preposition(est)" in src)
-    au = (HERE / "h3_auth.py").read_text(encoding="utf-8")
+    au = _H4B.find_src_file("h3_auth.py").read_text(encoding="utf-8")
     ck("预定位走同一个授权入口",
        'phase": "PREPOSITION"' in src and "KIND_FOR_PHASE" in au)
 
@@ -239,7 +244,7 @@ def t_vision_collect():
     head("§2.4 先收已有结果，再决定要不要发新的")
     import threading
     import h4_controller as R4
-    src = (HERE / "h4_controller.py").read_text(encoding="utf-8")
+    src = _H4B.find_src_file("h4_controller.py").read_text(encoding="utf-8")
     i = src.find("def _vision_poll")
     j = src.find("def _vision_collect", i)
     body = src[i:j] if i >= 0 and j > i else ""
@@ -435,13 +440,13 @@ def t_auth_kind():
 # ─────────────────────── §3 长段 ─────────────────────── #
 def t_segment_budget():
     head("§3 长段：段内交还控制权 + 墙钟上限")
-    src = (HERE / "h3_exec.py").read_text(encoding="utf-8")
+    src = _H4B.find_src_file("h3_exec.py").read_text(encoding="utf-8")
     ck("run_segment 支持 on_yield", "on_yield" in src and "on_yield(now, seg)" in src)
     ck("段有墙钟上限并会中止", "SEGMENT_BUDGET" in src)
     ck("记录段的让开延迟", "stop_to_abort_s" in src)
-    src2 = (HERE / "h4_controller.py").read_text(encoding="utf-8")
+    src2 = _H4B.find_src_file("h4_controller.py").read_text(encoding="utf-8")
     ck("段内只回收、不发起新请求", "def pump_inside_segment" in src2)
-    src3 = (HERE / "h3_run.py").read_text(encoding="utf-8")
+    src3 = _H4B.find_src_file("h3_run.py").read_text(encoding="utf-8")
     ck("执行器拿到 on_yield 与 max_s",
        "on_yield=self._segment_yield" in src3 and "segment_max_s" in src3)
 
@@ -521,7 +526,7 @@ def t_case_plan():
 
 def t_base_frame():
     head("§3 基座变换：目标/轨道/撤回同一个变换")
-    src = (HERE / "h3_run.py").read_text(encoding="utf-8")
+    src = _H4B.find_src_file("h3_run.py").read_text(encoding="utf-8")
     ck("统一入口 bone_to_base 存在", "def bone_to_base" in src)
     i_p = src.find("def target_now")
     i_t = src.find("def track_state")
@@ -529,7 +534,7 @@ def t_base_frame():
        "T_B_CT = self.bone_to_base(R, x)" in src[i_p:i_p + 2500])
     ck("track_state 走 bone_to_base",
        "T_B_CT = self.bone_to_base(pose.R, pose.x)" in src[i_t:i_t + 1200])
-    h4 = (HERE / "h4_controller.py").read_text(encoding="utf-8")
+    h4 = _H4B.find_src_file("h4_controller.py").read_text(encoding="utf-8")
     i_w = h4.find("def _withdraw_step")
     ck("撤回走 bone_to_base",
        "T_B_CT = rt.bone_to_base(pose.R, pose.x)" in h4[i_w:i_w + 1200])
@@ -570,7 +575,7 @@ def t_base_frame():
 
 def t_tunnel_terms():
     head("§3 隧道：制动区可结束 / 撤回不改朝向")
-    h4 = (HERE / "h4_controller.py").read_text(encoding="utf-8")
+    h4 = _H4B.find_src_file("h4_controller.py").read_text(encoding="utf-8")
     ck("制动区内有收尾转移（不再空转）",
        "FEED_BRAKE_ZONE" in h4 and "FINAL_MOVE_IN_BRAKE_ZONE" in h4)
     ck("空转会留痕而不是静默返回", "FEED_STALL" in h4)
@@ -583,7 +588,7 @@ def t_tunnel_terms():
 
 def t_version():
     head("§3 版本贯穿")
-    src = (HERE / "h3_run.py").read_text(encoding="utf-8")
+    src = _H4B.find_src_file("h3_run.py").read_text(encoding="utf-8")
     ck("导航侧版本与授权侧同源（不再写 0）",
        "self.nav.reg_version_in = self.auth.reg_version" in src)
     ck("批次记录取估计自带的版本",
@@ -591,7 +596,7 @@ def t_version():
     ck("版本不一致会留痕", "BATCH_VERSION_MISMATCH" in src)
     ck("--calib-bump-at 有消费点",
        "_bump_calibration" in src and "CALIB_REV_CHANGED" in src)
-    au = (HERE / "h3_auth.py").read_text(encoding="utf-8")
+    au = _H4B.find_src_file("h3_auth.py").read_text(encoding="utf-8")
     ck("授权侧保留配置原值以便报告", "max_frame_age_cfg" in au)
 
 

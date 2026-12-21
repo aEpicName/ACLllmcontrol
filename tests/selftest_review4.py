@@ -16,9 +16,14 @@ from pathlib import Path
 
 import numpy as np
 
-HERE = Path(__file__).resolve().parent
+HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
+import sys as _sys_boot
+from pathlib import Path as _Path_boot
+if str(_Path_boot(__file__).resolve().parent) not in _sys_boot.path:
+    _sys_boot.path.insert(0, str(_Path_boot(__file__).resolve().parent))
+import _bootstrap as _H4B  # noqa: E402
 import h3_core            # noqa: F401  （先把 H1_V3 接进 sys.path）
 import h3_auth as A
 import h3_run as R
@@ -232,7 +237,7 @@ def t_fail_edge():
     ck("R22 pre 为空/为空的节点不拦", c._prereq_ok("HOLD")[0] is True)
 
     # ④ 接线：守卫必须在 actions.run 之前（结构断言，明确标注）
-    src = (HERE / "h4_controller.py").read_text(encoding="utf-8")
+    src = _H4B.find_src_file("h4_controller.py").read_text(encoding="utf-8")
     _i_guard = src.find("_pre_ok, _pre_miss = self._prereq_ok(action)")
     _i_run = src.find("_found, _ret = self.actions.run(action, now, rep)")
     ck("R23 结构：前置守卫写在分派之前", 0 <= _i_guard < _i_run,
@@ -445,7 +450,7 @@ def t_reg_version_binding():
                                    2.0, _Pose(capture_wall=1.9, reg_version=1), 1.9)
     ck("R44 换版后旧位姿依然签不出授权", not r_after["ok"], r_after.get("reason"))
 
-    src = (HERE / "h3_run.py").read_text(encoding="utf-8")
+    src = _H4B.find_src_file("h3_run.py").read_text(encoding="utf-8")
     _i_fn = src.find("def _reg_bump")
     _i_next = src.find("    def ", _i_fn + 10)
     _body = src[_i_fn:_i_next]
@@ -619,7 +624,7 @@ def t_drain_timeout():
     rt.h4.outcome = "stopped"
     ck("R64 已经是 stopped 的不重复降级",
        R.Runtime._degrade_on_drain(rt, {"timeout": True}) is False)
-    src = (HERE / "h4_controller.py").read_text(encoding="utf-8")
+    src = _H4B.find_src_file("h4_controller.py").read_text(encoding="utf-8")
     ck("R65 结构：指标里看得见 supervision_complete",
        '"supervision_complete": not bool(self.supervision_incomplete)' in src)
 

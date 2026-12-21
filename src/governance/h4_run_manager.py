@@ -28,8 +28,11 @@ import subprocess
 import sys
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-DEFAULT_RUNS_ROOT = HERE / "runs"
+_H4_ROOT = Path(__file__).resolve().parents[2]
+if str(_H4_ROOT) not in sys.path:
+    sys.path.insert(0, str(_H4_ROOT))
+from src._paths import H4_ROOT as HERE, PROJECT_ROOT as _PROJECT_ROOT, RUNS_DIR as DEFAULT_RUNS_ROOT, bootstrap as _bootstrap_h4  # noqa: E402
+_bootstrap_h4()
 INDEX_JSONL_NAME = "experiments_index.jsonl"
 INDEX_MD_NAME = "EXPERIMENTS_INDEX.md"
 
@@ -431,7 +434,7 @@ def privacy_check(root=None):
 def clean_h4_temp_xmls(root=None):
     """仅清理 H4 运行生成的临时场景 XML（_e6d_v2_h4_*.xml / _e6d_v2__*.xml），绝不触碰历史 H1/H2/H3 XML。"""
     root_p = Path(root) if root else HERE
-    ur5 = root_p.parents[2] / "11" / "universal_robots_ur5e"
+    ur5 = _PROJECT_ROOT / "11" / "universal_robots_ur5e"
     removed = []
     freed = 0
     if ur5.is_dir():

@@ -34,6 +34,11 @@ import numpy as np
 
 os.environ["DSH_R5_ALLOW_API"] = "0"
 
+import sys as _sys_boot
+from pathlib import Path as _Path_boot
+if str(_Path_boot(__file__).resolve().parent) not in _sys_boot.path:
+    _sys_boot.path.insert(0, str(_Path_boot(__file__).resolve().parent))
+import _bootstrap as _H4B  # noqa: E402
 import h3_config as CFG
 import h3_llm_client as C5
 import h3_run as R3
@@ -600,7 +605,7 @@ ck("R5-27 视觉与复观提示词不再写死 fixed_b/fixed_c 或 两路相机"
    and "fixed_b/fixed_c" not in A4.PROMPTS["vision"]
    and "两路相机" not in A4.PROMPTS["recheck"])
 
-_h4_src = Path("h4_controller.py").read_text(encoding="utf-8")
+_h4_src = _H4B.find_src_file("h4_controller.py").read_text(encoding="utf-8")
 ck("R5-28 专员 system_for 透传 proc.roles[role + '_extra']",
    'extra=(self.proc.roles or {}).get(role + "_extra")' in _h4_src)
 

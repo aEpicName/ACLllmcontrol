@@ -21,6 +21,11 @@ if _missing:
     print("      换到带 runs/ 的项目目录再跑；这不代表代码有问题。")
     raise SystemExit(3)
 
+import sys as _sys_boot
+from pathlib import Path as _Path_boot
+if str(_Path_boot(__file__).resolve().parent) not in _sys_boot.path:
+    _sys_boot.path.insert(0, str(_Path_boot(__file__).resolve().parent))
+import _bootstrap as _H4B  # noqa: E402
 import h4_agents as A4
 import h4_bus as B4
 import h4_controller as R4C
