@@ -257,9 +257,15 @@ class ErrorBudgetTracker(object):
         # 3) 多视图三角化深度项 ΔZ ≈ Z² Δd / (f B)
         e_triang = analytical_triang_error_mm(
             Z_m=self.Z_m, delta_d_px=_px, f_px=self.f_px, baseline_m=self.baseline_m)
-        # 4) 刚体配准 / PnP 项（取 fit_rms 与独立 Q 核验较大者）
+        # 4) 刚体配准 / PnP 项（取 fit_rms 与独立 Q 核验较大者；若四标识物退化为近共面，按几何病态比放大）
+        svd = marker_svd_metrics(markers_3d) if markers_3d is not None else None
         _pnp_vals = [float(v) for v in (fit_rms_mm, q_err_mm) if v is not None]
-        e_pnp = round(max(_pnp_vals), 4) if _pnp_vals else 0.0
+        _e_pnp_raw = max(_pnp_vals) if _pnp_vals else 0.0
+        _cop_factor = 1.0
+        if isinstance(svd, dict) and svd.get("coplanar_risk"):
+            _pr = max(0.01, float(svd.get("planarity_ratio") or 0.01))
+            _cop_factor = min(4.0, 0.08 / _pr)
+        e_pnp = round(_e_pnp_raw * _cop_factor, 4)
         # 5) 时间同步项：帧组内时差 × 相对运动速度
         e_sync = round(max(0.0, float(skew_s or 0.0)) * max(0.0, float(motion_speed_mm_s or 0.0)), 4)
         # 6) 执行跟踪项（伺服/横向残差）
@@ -276,7 +282,6 @@ class ErrorBudgetTracker(object):
         rss = round(math.sqrt(sum(v * v for v in terms.values())), 4)
         linear = round(sum(terms.values()), 4)
         dominant = max(terms.items(), key=lambda kv: kv[1])[0]
-        svd = marker_svd_metrics(markers_3d) if markers_3d is not None else None
         spc_rec = self.spc.update(
             rss_total_mm=rss,
             r_mm=(exec_err_mm if in_corridor else None),

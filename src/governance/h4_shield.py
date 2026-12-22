@@ -65,10 +65,11 @@ _CLAIM_PATTERNS = (
 class SafetyShield(object):
     """H4 根信任安全护栏（Root-of-Trust Layer）。"""
 
-    def __init__(self, cbf_gamma=0.6, claim_pos_tol_mm=2.5,
+    def __init__(self, cbf_gamma=0.6, claim_pos_tol_mm=2.5, claim_r_tol_mm=1.0,
                  claim_ang_tol_deg=1.5, claim_age_tol_s=1.0):
         self.cbf_gamma = float(cbf_gamma)
         self.claim_pos_tol_mm = float(claim_pos_tol_mm)
+        self.claim_r_tol_mm = float(claim_r_tol_mm)
         self.claim_ang_tol_deg = float(claim_ang_tol_deg)
         self.claim_age_tol_s = float(claim_age_tol_s)
         self.n_action_checked = 0
@@ -102,17 +103,17 @@ class SafetyShield(object):
         if rt.auth.stop_latched():
             violated.append("INV_STOP_LOCK")
 
-        # INV_COCKPIT_BUTTON: Skydive 风格 GUI 点击必须命中已使能的合法按钮或合法相机 ROI 视口
-        if source == "cockpit_gui" and gui_meta is not None:
-            _gkind = gui_meta.get("kind")
-            if _gkind == "camera_roi":
-                if not gui_meta.get("enabled", True):
-                    violated.append("INV_COCKPIT_BUTTON(roi_locked:%s)" % gui_meta.get("camera"))
-            elif _gkind == "button":
-                if not gui_meta.get("enabled", False):
-                    violated.append("INV_COCKPIT_BUTTON(disabled:%s)" % gui_meta.get("button_id"))
-            else:
-                violated.append("INV_COCKPIT_OUTSIDE(%s)" % (_gkind or "unknown"))
+        # INV_OPEN_PHYSICAL_ANDON: 存在未结案阻塞物理安灯时，禁止破骨/跨隧道/收尾
+        _gov = getattr(ctl, "governance", None)
+        if (act in ("FEED", "NEXT_TUNNEL", "DONE")
+                and _gov is not None and _gov.has_blocking_andon()):
+            _codes = sorted({t.code for t in _gov.open_tickets.values()})
+            violated.append("INV_OPEN_PHYSICAL_ANDON(%s)" % ",".join(_codes[:3]))
+
+        # INV_VISION_STOP_REQUEST: 视觉监督已发 STOP_REQUEST 时，禁止破骨进给或切隧道
+        _v_lvl = str((getattr(ctl, "latest_vision", None) or {}).get("level") or "").upper()
+        if act in ("FEED", "NEXT_TUNNEL") and _v_lvl == "STOP_REQUEST":
+            violated.append("INV_VISION_STOP_REQUEST")
 
         # 允许动作集核验
         flow = getattr(ctl, "flow", None)
@@ -373,13 +374,15 @@ class SafetyShield(object):
             self.n_claims_checked += 1
             tol = (self.claim_ang_tol_deg if key == "ang_deg"
                    else (self.claim_age_tol_s if key == "pose_age_s"
-                         else self.claim_pos_tol_mm))
+                         else (self.claim_r_tol_mm if key == "r_mm"
+                               else self.claim_pos_tol_mm)))
             diff = abs(cval - tval)
             if diff > tol:
                 self.n_claims_intercepted += 1
                 # 关键安全幻觉：例如实测远超容差却自报已达标/新鲜
                 is_crit = (
-                    (key in ("dist_mm", "r_mm") and cval <= 1.0 and tval > 3.0)
+                    (key == "r_mm" and cval <= 0.6 and tval > 1.5)
+                    or (key == "dist_mm" and cval <= 1.0 and tval > 3.0)
                     or (key == "pose_age_s" and cval <= 1.0 and tval > 2.5)
                     or (key == "s_mm" and diff > 15.0)
                 )

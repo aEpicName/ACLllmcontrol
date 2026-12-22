@@ -1,77 +1,21 @@
 # -*- coding: utf-8 -*-
-"""H4.5 / H4.7 管理学多智能体治理层（LLM 主导的手术高可靠组织架构）。
+"""H4.8 精简管理学多智能体治理层（LLM 主导的手术高可靠组织架构）。
 
 核心原则：**LLM 是手术的唯一直线主导者（Chief Surgeon）**；底层算法与参谋模块只负责
-提供量化情报、趋势预警、多套候选方案、独立质检核验与物理安全底线，绝不越权代替 LLM 下达手术指令。
+提供量化情报、趋势预警、多套候选方案与物理安全底线，绝不越权代替 LLM 下达手术指令。
 
-落地七项经典管理学与质量工程机制（零外部依赖）：
-1. **直线-参谋制与 RACI 责权矩阵（Line-Staff Separation）**（H4.5）
-2. **例外管理原则（Management by Exception, MBE）**（H4.5）
-3. **丰田安灯拉绳与 PDCA 闭环工单（Andon Cord & PDCA）**（H4.5）
-4. **三道防线治理指标（Three Lines of Defense）**（H4.5）
-5. **动态 FMEA 风险优先级 + SPC 领先指标态势（ISO 14971 / TQM Poka-Yoke）**（H4.7）：
-   实时计算 RPN = S(严重度) × O(发生度) × D(探测度)，划分为 GREEN / YELLOW / ORANGE / RED，
-   趋势漂移时提前交权回 LLM 主导处置，从“事后救火”升级为“事前防呆”。
-6. **LLM 主导的权变授权与动态控制跨度（Situational Leadership & Dynamic Span of Control）**（H4.7）：
-   参谋给出建议档位（L4..L1）与安全上限；**总控 LLM 显式签发 `delegation`（L1–L4）与 `step_scale`（0.3–1.0）**
-   掌控手术节拍与自主委派幅度。LLM 随时可主动收紧控制（比参谋更严 100% 尊重），仅在极端高危态受安全上限兜底。
-7. **HRO 高可靠组织 WHO 阶段门控“四眼双签制” + 魔鬼代言人质询（Stage-Gate Dual-Key & Devil's Advocate）**（H4.7）：
-   - 关键门控（`SIGN_IN` / `TIME_OUT_FEED` / `TIME_OUT_TUNNEL_SWITCH` / `SIGN_OUT`）实行双钥匙签核：
-     * Key 1（主刀令）：由 **主导手术的 LLM** 显式签发 `gate_signoff`（LLM 签 `HOLD/NO_GO` 时系统无条件服从停下）；
-     * Key 2（独立质检令）：由独立参谋（双目复核/视觉督导/几何护栏）核验通过；
-   - 当视觉参谋告警冲突、SPC 漂移或安全余量临界时，发起有界 **魔鬼代言人（Devil's Advocate）** 反向质询，
-     由总控 LLM 领衔查证工具、决定采纳避险或给出缓解举措后拍板推进。
+仅保留经消融实证有效的五项核心机制（已剔除静态 RACI_MATRIX 贴牌与与安全护栏重叠的 WHO 双签层）：
+1. **例外管理原则（Management by Exception, MBE）**：常态安全短段自主续推，压低 50%+ 冗余往返；
+2. **丰田安灯拉绳与 PDCA 闭环工单（Andon Cord & PDCA）**：高频异常即刻停线回灌，1 轮闭环根治空转；
+3. **动态 FMEA 风险优先级 + SPC 领先指标态势**：实时计算 RPN = S×O×D，慢漂移先于硬红线提前交权；
+4. **LLM 主导的权变授权与动态控制跨度（L1–L4 & step_scale）**：扰动/漂移区收缩步长压低物理越界冲击；
+5. **HRO 有界魔鬼代言人质询（Devil's Advocate）**：在硬红线未破但处于视觉 WARN / SPC 漂移 / 临界灰区时，
+   强制主导 LLM 做一次工具反证核查，拦截过自信盲冲。
 """
 from dataclasses import dataclass, field
 
 
-RACI_MATRIX = {
-    "strategic_phase_graph": {
-        "R": "planner", "A": "orchestrator", "C": "high_freq_monitor", "I": "audit_layer",
-    },
-    "obstacle_avoidance_path": {
-        "R": "low_level_planner", "A": "orchestrator", "C": "high_freq_monitor", "I": "vision_supervisor",
-    },
-    "intra_bone_feed_grant": {
-        "R": "orchestrator", "A": "safety_shield", "C": "vision_supervisor", "I": "audit_layer",
-    },
-    "andon_exception_halt": {
-        "R": "high_freq_monitor", "A": "safety_shield", "C": "orchestrator", "I": "vision_supervisor",
-    },
-    "independent_recheck_audit": {
-        "R": "recheck_specialist", "A": "audit_layer", "C": "vision_supervisor", "I": "orchestrator",
-    },
-}
-
-# H4.7 WHO 手术安全核查三阶段门控“四眼双签”权责定义
-WHO_STAGE_GATES = {
-    "SIGN_IN": {
-        "who_phase": "Sign-In（术前/新隧道入场核查）",
-        "trigger_action": "ALIGN",
-        "key1_commander": "orchestrator_llm",
-        "key2_staff_qa": ("optical_registration", "obstacle_planner_shield"),
-    },
-    "TIME_OUT_FEED": {
-        "who_phase": "Time-Out（首次破骨穿刺前暂停核查）",
-        "trigger_action": "FEED",
-        "key1_commander": "orchestrator_llm",
-        "key2_staff_qa": ("recheck_binocular_proof", "entry_geometry", "vision_supervisor", "risk_posture"),
-    },
-    "TIME_OUT_TUNNEL_SWITCH": {
-        "who_phase": "Time-Out（跨骨双隧道切换前核查）",
-        "trigger_action": "NEXT_TUNNEL",
-        "key1_commander": "orchestrator_llm",
-        "key2_staff_qa": ("prev_tunnel_complete_withdrawn", "optical_registration", "andon_clear"),
-    },
-    "SIGN_OUT": {
-        "who_phase": "Sign-Out（手术终态收尾核查）",
-        "trigger_action": "DONE",
-        "key1_commander": "orchestrator_llm",
-        "key2_staff_qa": ("required_phases_complete", "needle_outside_bone", "andon_clear", "no_stop_lock"),
-    },
-}
-
-# H4.7 权变领导四级授权档位（L1 最严 → L4 充分委派；数字越小控制越紧）
+# H4.7/H4.8 权变领导四级授权档位（L1 最严 → L4 充分委派；数字越小控制越紧）
 DELEGATION_ORDER = {"L1": 1, "L2": 2, "L3": 3, "L4": 4}
 DELEGATION_PROFILES = {
     "L4": {
@@ -144,7 +88,7 @@ def _norm_level(lvl):
 @dataclass
 class AndonTicket:
     ticket_id: str
-    code: str                   # LEG_SHIFT | KNEE_FLEXION_SHIFT | OBSTACLE_PROXIMITY | OCCLUSION | PREREQ_DENIED | SHIELD_VETO | VISION_WARN | PRE_ANDON_DRIFT | GATE_SIGNOFF_REQUIRED | DUAL_KEY_STAFF_DENIED | DEVILS_ADVOCATE
+    code: str                   # LEG_SHIFT | KNEE_FLEXION_SHIFT | OBSTACLE_PROXIMITY | OCCLUSION | PREREQ_DENIED | SHIELD_VETO | VISION_WARN | PRE_ANDON_DRIFT | DEVILS_ADVOCATE
     source: str                 # high_freq_monitor | vision | shield | controller | spc_fmea | staff_qa
     opened_wall: float
     detail: str
@@ -213,17 +157,7 @@ class GovernanceBoard(object):
         self.safety_ceiling_caps = 0
         self.delegation_history = []
 
-        # ── H4.7 HRO WHO 阶段门控“四眼双签” ──
-        self.approved_gates = {}        # gate_key -> record dict
-        self.pending_gate = None        # 当前待审签门控 dossier（注入总控快照）
-        self.gates_evaluated = 0
-        self.gates_approved = 0
-        self.gates_blocked_missing_llm = 0
-        self.gates_blocked_staff_qa = 0
-        self.gates_llm_held = 0
-        self.gate_records = []
-
-        # ── H4.7 HRO 魔鬼代言人（Devil's Advocate）有界质询 ──
+        # ── H4.7/H4.8 HRO 魔鬼代言人（Devil's Advocate）有界质询 ──
         self.challenge_seq = 0
         self.active_challenge = None
         self.resolved_challenge_sigs = set()    # 防止同一事件重复刷质询
@@ -304,8 +238,6 @@ class GovernanceBoard(object):
         """是否存在物理/安全阻断性未结案安灯（排除纯治理流程提示类工单，避免门控自锁）。"""
         _meta = {
             "PRE_ANDON_DRIFT",
-            "GATE_SIGNOFF_REQUIRED",
-            "DUAL_KEY_STAFF_DENIED",
             "DEVILS_ADVOCATE",
             "PREREQ_DENIED",
         }
@@ -572,154 +504,7 @@ class GovernanceBoard(object):
             scaled = max(2, scaled)
         return (scaled > 1), scaled
 
-    # ─────────── 4) H4.7 WHO 阶段门控“四眼双签制”（Dual-Key Sign-Off） ─────────── #
-    def gate_key(self, gate_type, tunnel_id="default"):
-        gt = str(gate_type or "").upper()
-        if gt == "SIGN_OUT":
-            return "SIGN_OUT"
-        return "%s:%s" % (gt, str(tunnel_id or "default"))
-
-    def is_gate_approved(self, gate_type, tunnel_id="default"):
-        return self.gate_key(gate_type, tunnel_id) in self.approved_gates
-
-    def reset_tunnel_gates(self, tunnel_id):
-        """切换隧道时清理目标隧道旧门控状态，确保第二条隧道执行全新双签。"""
-        tid = str(tunnel_id or "default")
-        for gt in ("SIGN_IN", "TIME_OUT_FEED", "TIME_OUT_TUNNEL_SWITCH"):
-            self.approved_gates.pop(self.gate_key(gt, tid), None)
-
-    def build_gate_dossier(self, gate_type, tunnel_id="default", checks=None, now=0.0):
-        """构建 WHO 阶段门控双签档案，评估独立参谋质检钥匙（Key 2）并挂入快照待 LLM 审签。"""
-        gt = str(gate_type or "").upper()
-        gkey = self.gate_key(gt, tunnel_id)
-        spec = WHO_STAGE_GATES.get(gt) or {}
-        items = []
-        failed = []
-        for name, passed, detail in (checks or []):
-            ok = bool(passed)
-            items.append({"item": str(name), "ok": ok, "detail": str(detail or "")[:120]})
-            if not ok:
-                failed.append(str(name))
-        staff_ok = (len(failed) == 0)
-        already = gkey in self.approved_gates
-        dossier = {
-            "gate": gt,
-            "gate_key": gkey,
-            "who_phase": spec.get("who_phase") or gt,
-            "trigger_action": spec.get("trigger_action") or "",
-            "tunnel_id": str(tunnel_id or "default"),
-            "already_approved": already,
-            "key1_commander_required": (not already),
-            "key2_staff_qa_ok": staff_ok,
-            "key2_failed_items": failed,
-            "checklist": items,
-            "evaluated_wall": round(float(now or 0.0), 3),
-        }
-        self.pending_gate = None if already else dossier
-        return dossier
-
-    def verify_dual_key_gate(self, dossier, rep, now=0.0, strict=True,
-                             source="model", log=None):
-        """在不可逆门控动作执行前核对双钥匙签核（Key 1 主刀 LLM + Key 2 独立参谋质检）。
-
-        返回 dict: {decision: "APPROVED"|"LLM_HOLD"|"BLOCK_MISSING_LLM"|"BLOCK_STAFF_QA"|"AUDIT_ONLY",
-                    gate, gate_key, reason, ...}
-        """
-        if not dossier or dossier.get("already_approved"):
-            return {"decision": "APPROVED", "gate": (dossier or {}).get("gate"),
-                    "gate_key": (dossier or {}).get("gate_key"), "reason": "ALREADY_APPROVED"}
-        self.gates_evaluated += 1
-        gt = dossier["gate"]
-        gkey = dossier["gate_key"]
-        gs = (rep or {}).get("gate_signoff")
-        has_explicit = isinstance(gs, dict)
-        llm_gate = str((gs or {}).get("gate") or "").strip().upper() if has_explicit else ""
-        llm_verdict = str((gs or {}).get("verdict") or "").strip().upper() if has_explicit else ""
-        llm_rationale = str((gs or {}).get("rationale") or (rep or {}).get("reason") or "")[:160]
-        llm_ack = list((gs or {}).get("checklist_ack") or []) if has_explicit else []
-
-        # 1) 最高优先级尊重主刀 LLM 的明确否决/保持（哪怕参谋全绿，LLM 喊停也必须停！）
-        if has_explicit and llm_verdict in ("HOLD", "NO_GO", "DENY", "BLOCK", "DEFER"):
-            self.gates_llm_held += 1
-            rec = {
-                "t": round(float(now or 0.0), 3), "gate": gt, "gate_key": gkey,
-                "decision": "LLM_HOLD", "actor": source,
-                "key1_verdict": llm_verdict, "key2_staff_ok": dossier["key2_staff_qa_ok"],
-                "rationale": llm_rationale,
-            }
-            self.gate_records.append(rec)
-            if log is not None:
-                log.write("H4_STAGE_GATE_LLM_HOLD", source="orchestrator", **rec)
-            return dict(rec, reason="主刀 LLM 在 %s 门控主动签发 %s：%s" % (gt, llm_verdict, llm_rationale))
-
-        # 2) Key 1（主刀 LLM 显式签核）判定
-        key1_ok = bool(
-            has_explicit
-            and llm_verdict in ("GO", "APPROVE", "APPROVED", "OK", "SIGN")
-            and (not llm_gate or llm_gate == gt or llm_gate == gkey.upper())
-        )
-        # 3) Key 2（独立参谋质检）判定
-        key2_ok = bool(dossier.get("key2_staff_qa_ok", False))
-
-        if key1_ok and key2_ok:
-            self.gates_approved += 1
-            rec = {
-                "t": round(float(now or 0.0), 3), "gate": gt, "gate_key": gkey,
-                "decision": "APPROVED", "actor": source,
-                "key1_commander": "EXPLICIT_GO", "key2_staff_ok": True,
-                "checklist_ack": llm_ack[:8], "rationale": llm_rationale,
-            }
-            self.approved_gates[gkey] = rec
-            self.pending_gate = None
-            self.gate_records.append(rec)
-            if log is not None:
-                log.write("H4_STAGE_GATE_APPROVED", source="governance", **rec)
-            return dict(rec, reason="双签放行（主刀 LLM + 独立参谋 QA）")
-
-        if not strict:
-            # 非严格模式（兼容旧 H3 单元测试）：仅审计记录，不阻断既有无 gate_signoff 桩测试
-            rec = {
-                "t": round(float(now or 0.0), 3), "gate": gt, "gate_key": gkey,
-                "decision": "AUDIT_ONLY", "actor": source,
-                "key1_explicit": key1_ok, "key2_staff_ok": key2_ok,
-                "key2_failed": list(dossier.get("key2_failed_items") or []),
-            }
-            if key2_ok:
-                self.gates_approved += 1
-                self.approved_gates[gkey] = rec
-                self.pending_gate = None
-            self.gate_records.append(rec)
-            if log is not None:
-                log.write("H4_STAGE_GATE_AUDIT", source="governance", **rec)
-            return dict(rec, reason="审计放行（非严格模式）")
-
-        if not key2_ok:
-            self.gates_blocked_staff_qa += 1
-            fail_s = ",".join(dossier.get("key2_failed_items") or ["STAFF_QA_FAILED"])
-            rec = {
-                "t": round(float(now or 0.0), 3), "gate": gt, "gate_key": gkey,
-                "decision": "BLOCK_STAFF_QA", "actor": source,
-                "key1_explicit": key1_ok, "key2_staff_ok": False,
-                "key2_failed": list(dossier.get("key2_failed_items") or []),
-            }
-            self.gate_records.append(rec)
-            if log is not None:
-                log.write("H4_STAGE_GATE_BLOCKED", source="governance", **rec)
-            return dict(rec, reason="独立参谋质检未通过（%s），禁止越过 %s 门控" % (fail_s, gt))
-
-        # Key 2 已通过，但主刀 LLM 尚未显式签发 Key 1
-        self.gates_blocked_missing_llm += 1
-        rec = {
-            "t": round(float(now or 0.0), 3), "gate": gt, "gate_key": gkey,
-            "decision": "BLOCK_MISSING_LLM", "actor": source,
-            "key1_explicit": False, "key2_staff_ok": True,
-        }
-        self.gate_records.append(rec)
-        if log is not None:
-            log.write("H4_STAGE_GATE_BLOCKED", source="governance", **rec)
-        return dict(rec, reason="门控 %s 需由主刀 LLM 显式出具 gate_signoff（Key 1 主刀双签）" % gt)
-
-    # ─────────── 5) H4.7 HRO 魔鬼代言人质询（Devil's Advocate） ─────────── #
+    # ─────────── 4) HRO 魔鬼代言人质询（Devil's Advocate） ─────────── #
     def maybe_open_challenge(self, node, tunnel_id, target_action, triggers,
                              evidence=None, now=0.0, log=None):
         """在角色分歧或临界风险时开启一张有界“魔鬼代言人”质询单，交由主导 LLM 审慎答复。
@@ -862,8 +647,6 @@ class GovernanceBoard(object):
                 },
             },
         }
-        if self.pending_gate is not None:
-            out["pending_gate"] = dict(self.pending_gate)
         if self.active_challenge is not None and not self.active_challenge.get("resolved"):
             out["active_challenge"] = {
                 k: v for k, v in self.active_challenge.items() if k != "_sig"
@@ -877,8 +660,7 @@ class GovernanceBoard(object):
         mean_r = (round(sum(t.rounds_to_resolve for t in resolved) / float(len(resolved)), 2)
                   if resolved else 0.0)
         return {
-            "framework": "LLM-Led Line-Staff + MBE + Andon-PDCA + SPC-FMEA + Dynamic-Delegation + HRO-DualKey",
-            "raci_roles": len(RACI_MATRIX),
+            "framework": "LLM-Led MBE + Andon-PDCA + SPC-FMEA + Dynamic-Delegation + Devils-Advocate",
             "andon_pulls": self.andon_pulls,
             "andon_by_code": dict(self.andon_by_code),
             "andon_open_n": len(self.open_tickets),
@@ -887,7 +669,6 @@ class GovernanceBoard(object):
             "mbe_delegated_ops": self.mbe_delegated_ops,
             "mbe_executive_calls": self.mbe_executive_calls,
             "mbe_delegation_ratio": mbe_ratio,
-            # H4.7 扩展遥测
             "fmea_max_rpn": self.fmea_max_rpn,
             "fmea_last": dict(self.fmea_last),
             "fmea_band_counts": dict(self.band_counts),
@@ -899,14 +680,6 @@ class GovernanceBoard(object):
                 "llm_tighter_overrides": self.llm_tighter_overrides,
                 "safety_ceiling_caps": self.safety_ceiling_caps,
                 "history_n": len(self.delegation_history),
-            },
-            "stage_gates": {
-                "evaluated": self.gates_evaluated,
-                "approved": self.gates_approved,
-                "approved_keys": sorted(self.approved_gates.keys()),
-                "blocked_missing_llm": self.gates_blocked_missing_llm,
-                "blocked_staff_qa": self.gates_blocked_staff_qa,
-                "llm_held": self.gates_llm_held,
             },
             "devils_advocate": {
                 "opened": self.challenges_opened,

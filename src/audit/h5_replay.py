@@ -175,9 +175,14 @@ def rebuild(run_dir, request_id, attempt_id):
                   if isinstance(body_gz, dict) and "tools" in body_gz else None)
         _tc = (body_gz.get("tool_choice")
                if isinstance(body_gz, dict) and "tool_choice" in body_gz else None)
+        _stream = bool(isinstance(body_gz, dict) and body_gz.get("stream"))
+        _archived_msgs = (payload.get("messages")
+                          if isinstance(payload, dict) and isinstance(payload.get("messages"), list)
+                          else None)
         body = C.build_body(system, snap, model=archived_model, max_tokens=_mt,
-                            thinking=_thinking, tools=_tools, tool_choice=_tc)
-        row["kind"] = "main"
+                            thinking=_thinking, tools=_tools, tool_choice=_tc,
+                            stream=_stream, messages=_archived_msgs)
+        row["kind"] = "stream_session" if _archived_msgs is not None else "main"
         if meta.get("is_final_body") and meta.get("wire"):
             row["body_matches_archive"] = (_sha(C.canonical(body))
                                            == meta.get("request_body_sha256"))
@@ -216,6 +221,10 @@ def rebuild(run_dir, request_id, attempt_id):
             inner = json.loads(body["messages"][1]["content"])
             # 比内容不比字节：归档序列化格式变了不该让历史快照一律报不一致
             row["snapshot_match"] = (inner == json.loads(snap_p.read_bytes()))
+            if not row["snapshot_match"]:
+                problems.append("SNAPSHOT_MISMATCH(%s)" % sid)
+        elif row["kind"] == "stream_session" and isinstance(payload, dict) and "snapshot" in payload:
+            row["snapshot_match"] = (payload["snapshot"] == json.loads(snap_p.read_bytes()))
             if not row["snapshot_match"]:
                 problems.append("SNAPSHOT_MISMATCH(%s)" % sid)
     elif row["kind"] == "main":

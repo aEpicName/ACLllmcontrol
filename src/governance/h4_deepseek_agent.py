@@ -41,7 +41,7 @@ class CognitiveRouter(object):
                paused=False, blocking_warns=0, shield_blocked=False,
                recovery_active=False, retry_idx=0, has_anomaly=False,
                critical_action_hint=None, andon_open=False, prereq_denied=False,
-               spc_drift=False, fmea_band="GREEN", gate_pending=False,
+               spc_drift=False, fmea_band="GREEN",
                challenge_open=False, llm_delegation=None):
         """决定本次请求使用 thinking='enabled' 还是 'disabled'，返回 (thinking_type, reason)。"""
         r = str(role or "orchestrator").strip().lower()
@@ -75,8 +75,6 @@ class CognitiveRouter(object):
                 reasons.append("SPC_LEADING_DRIFT")
             if fb in ("ORANGE", "RED") and r == "orchestrator":
                 reasons.append("FMEA_%s" % fb)
-            if gate_pending and r == "orchestrator":
-                reasons.append("WHO_DUAL_KEY_GATE")
             if challenge_open and r == "orchestrator":
                 reasons.append("DEVILS_ADVOCATE_CHALLENGE")
             if ldel in ("L1", "L2") and r == "orchestrator":
@@ -396,7 +394,6 @@ class SurgicalToolBox(object):
             "available": True,
             "risk_posture": view.get("risk_posture"),
             "spc_detail": (eb.spc.summary() if (eb is not None and getattr(eb, "spc", None)) else {}),
-            "pending_gate": view.get("pending_gate"),
             "active_challenge": view.get("active_challenge"),
             "open_andon": view.get("open_andon"),
             "recent_delegation_history": list(gov.delegation_history[-4:]),

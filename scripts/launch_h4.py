@@ -16,7 +16,7 @@
    python scripts/launch_h4.py --run-id h4_api_01
 
 5. 命令行临时覆盖消融档位（无需改 JSON）：
-   python scripts/launch_h4.py --run-id h4_gui_01 --cockpit-mode gui_click --thinking-policy adaptive --parallel-tools
+   python scripts/launch_h4.py --run-id h4_stream_01 --stream-sse --stream-prefix-cache --thinking-policy adaptive --parallel-tools
 """
 import argparse
 import json
@@ -249,18 +249,23 @@ def build_run_config(doc, args):
                          else bool(h4_s.get("enable_shield", True)))
     cfg.enable_recovery = (False if args.no_recovery
                            else bool(h4_s.get("enable_recovery", True)))
-    # H4.7 LLM 主导的管理学治理配置（双隧道默认开启全套四眼双签与魔鬼代言人，支持消融关闭）
+    # H4.7 / H4.8 精简治理 + Skydive 流式输入配置
     cfg.enable_spc_fmea = (False if getattr(args, "no_spc_fmea", False)
                            else bool(h4_s.get("enable_spc_fmea", True)))
     cfg.enable_dynamic_delegation = (False if getattr(args, "no_dynamic_delegation", False)
                                      else bool(h4_s.get("enable_dynamic_delegation", True)))
     _def_hro = (cfg.procedure == "acl:dual_tunnel")
-    cfg.require_dual_key_gates = (False if getattr(args, "no_dual_key_gates", False)
-                                  else (True if getattr(args, "dual_key_gates", False)
-                                        else bool(h4_s.get("require_dual_key_gates", _def_hro))))
     cfg.enable_devils_advocate = (False if getattr(args, "no_devils_advocate", False)
                                   else (True if getattr(args, "devils_advocate", False)
                                         else bool(h4_s.get("enable_devils_advocate", _def_hro))))
+    cfg.enable_stream_input = (False if getattr(args, "no_stream", False)
+                               else bool(h4_s.get("enable_stream_input", True)))
+    cfg.enable_stream_sse = (False if getattr(args, "no_stream_sse", False)
+                             else (True if getattr(args, "stream_sse", False)
+                                   else bool(h4_s.get("enable_stream_sse", True))))
+    cfg.stream_session_prefix_cache = (False if getattr(args, "no_stream_prefix_cache", False)
+                                       else (True if getattr(args, "stream_prefix_cache", False)
+                                             else bool(h4_s.get("stream_session_prefix_cache", True))))
 
     reuse = bool(args.reuse_run_dir or run_s.get("reuse_run_dir", False))
     return cfg, allow_api, reuse
@@ -291,7 +296,7 @@ def parse_args(argv=None):
     ap.add_argument("--thinking-policy", default=None,
                     choices=["adaptive", "always_on", "always_off", "omit"])
     ap.add_argument("--cockpit-mode", default=None,
-                    choices=["off", "hybrid_vision", "gui_click"])
+                    choices=["off", "hybrid_vision"])
     ap.add_argument("--no-cockpit-ar", action="store_true", help="关闭驾驶舱 AR+SoM 叠加")
     ap.add_argument("--parallel-tools", action="store_true", help="开启 DeepSeek 并行诊断工具回环")
     ap.add_argument("--parallel-tools-policy", default=None,
@@ -299,12 +304,15 @@ def parse_args(argv=None):
                     help="并行诊断工具触发策略（off / adaptive异常与门控自动启用 / always）")
     ap.add_argument("--no-shield", action="store_true", help="关闭安全护栏（消融对照用）")
     ap.add_argument("--no-recovery", action="store_true", help="关闭闭环恢复引擎（消融对照用）")
-    ap.add_argument("--no-spc-fmea", action="store_true", help="关闭 H4.7 SPC+动态FMEA（消融对照用）")
-    ap.add_argument("--no-dynamic-delegation", action="store_true", help="关闭 H4.7 LLM 主导权变授权与步长缩放")
-    ap.add_argument("--dual-key-gates", action="store_true", help="强制开启 H4.7 WHO 阶段门控四眼双签")
-    ap.add_argument("--no-dual-key-gates", action="store_true", help="关闭 H4.7 WHO 阶段门控四眼双签")
-    ap.add_argument("--devils-advocate", action="store_true", help="强制开启 H4.7 HRO 魔鬼代言人质询")
-    ap.add_argument("--no-devils-advocate", action="store_true", help="关闭 H4.7 HRO 魔鬼代言人质询")
+    ap.add_argument("--no-spc-fmea", action="store_true", help="关闭 SPC+动态FMEA（消融对照用）")
+    ap.add_argument("--no-dynamic-delegation", action="store_true", help="关闭 LLM 主导权变授权与步长缩放")
+    ap.add_argument("--devils-advocate", action="store_true", help="强制开启 HRO 魔鬼代言人质询")
+    ap.add_argument("--no-devils-advocate", action="store_true", help="关闭 HRO 魔鬼代言人质询")
+    ap.add_argument("--no-stream", action="store_true", help="关闭 Skydive 风格连续流式输入缓冲与关键帧门控")
+    ap.add_argument("--stream-sse", action="store_true", help="强制开启可中途抢占 SSE 流式输出")
+    ap.add_argument("--no-stream-sse", action="store_true", help="关闭 SSE 流式输出（回退普通阻塞 POST）")
+    ap.add_argument("--stream-prefix-cache", action="store_true", help="开启常驻前缀缓存流会话")
+    ap.add_argument("--no-stream-prefix-cache", action="store_true", help="关闭常驻前缀缓存流会话（回退每轮冷启动全量快照）")
     ap.add_argument("--preposition-exec", action="store_true", help="离线/在线均启用真实 90°→接近点行走")
     ap.add_argument("--use-api6-cams", action="store_true", help="启用 api6 解剖三相机外参布局")
     ap.add_argument("--pre-puncture-shift", default=None, help="穿刺前患者整腿平移 dx,dy,dz（mm），如 8,-6,5")
@@ -345,8 +353,10 @@ def main(argv=None):
             "enable_recovery": cfg.enable_recovery,
             "enable_spc_fmea": cfg.enable_spc_fmea,
             "enable_dynamic_delegation": cfg.enable_dynamic_delegation,
-            "require_dual_key_gates": cfg.require_dual_key_gates,
             "enable_devils_advocate": cfg.enable_devils_advocate,
+            "enable_stream_input": cfg.enable_stream_input,
+            "enable_stream_sse": cfg.enable_stream_sse,
+            "stream_session_prefix_cache": cfg.stream_session_prefix_cache,
         },
         "scene_xml": os.environ.get("E6C_SRC_XML", "(default)"),
     }

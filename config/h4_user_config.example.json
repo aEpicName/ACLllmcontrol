@@ -45,8 +45,10 @@
     "enable_recovery": true,
     "enable_spc_fmea": true,
     "enable_dynamic_delegation": true,
-    "require_dual_key_gates": true,
-    "enable_devils_advocate": true
+    "enable_devils_advocate": true,
+    "enable_stream_input": true,
+    "enable_stream_sse": true,
+    "stream_session_prefix_cache": true
   },
   "pricing": {
     "_note": "可选覆盖 DeepSeek 单价（每百万 token 美元）；省略则自动使用官方 DeepSeek-Flash 峰/谷时默认单价",

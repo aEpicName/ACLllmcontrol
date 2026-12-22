@@ -2287,8 +2287,14 @@ if __name__ == "__main__":
                     choices=["adaptive", "always_on", "always_off", "omit"],
                     help="DeepSeek 双速认知路由策略（默认 adaptive）")
     ap.add_argument("--cockpit-mode", default=None,
-                    choices=["off", "hybrid_vision", "gui_click"],
-                    help="H4 1280x960 手术视觉驾驶舱模式（off / hybrid_vision / gui_click）")
+                    choices=["off", "hybrid_vision"],
+                    help="H4 1280x960 时空流式驾驶舱模式（off / hybrid_vision）")
+    ap.add_argument("--no-stream", action="store_true",
+                    help="关闭 Skydive 风格连续流式输入缓冲与关键帧门控（消融对照用）")
+    ap.add_argument("--stream-sse", action="store_true",
+                    help="在线 API 开启可中途抢占的 SSE 流式传输")
+    ap.add_argument("--stream-prefix-cache", action="store_true",
+                    help="开启常驻前缀缓存流会话（仅增量发送变化字段）")
     ap.add_argument("--no-cockpit-ar", action="store_true",
                     help="关闭驾驶舱 AR+SoM 叠加标注（用于界面消融对照）")
     ap.add_argument("--parallel-tools", action="store_true",
@@ -2393,6 +2399,12 @@ if __name__ == "__main__":
         c.thinking_policy = str(a.thinking_policy)
     if getattr(a, "cockpit_mode", None):
         c.cockpit_mode = str(a.cockpit_mode)
+    if getattr(a, "no_stream", False):
+        c.enable_stream_input = False
+    if getattr(a, "stream_sse", False):
+        c.enable_stream_sse = True
+    if getattr(a, "stream_prefix_cache", False):
+        c.stream_session_prefix_cache = True
     if getattr(a, "no_cockpit_ar", False):
         c.cockpit_ar_overlay = False
     if getattr(a, "parallel_tools", False):

@@ -4,6 +4,20 @@
 
 ---
 
+## `2026-12-22 (v10.0 / H4.8)` — 剔除低收益/重叠包装 + 引入 Skydive 风格连续流式输入与可抢占 SSE 架构
+基于全模块受控消融审计结果，精准清理 3 项低收益/高度重叠项，修补 2 项实测漏洞，并落地真正可量化的 Skydive 风格连续流式输入管线：
+1. **精准去虚胖（净减冗余逻辑，安全底线不降反升）**：
+   - 彻底移除静态概念字典 `RACI_MATRIX`（原全库仅在 `stats()` 打印长度）；
+   - 彻底移除与底层 70% 重叠的 `WHO_STAGE_GATES` 四眼双签重包装层（`build_gate_dossier` / `verify_dual_key_gate` / `gate_signoff`），将其真正有净增量的 **2 条硬底线**直接内化进根信任 `SafetyShield.check_action()`（`INV_OPEN_PHYSICAL_ANDON` 未结案阻塞物理安灯拦截、`INV_VISION_STOP_REQUEST` 视觉停机令拦截）；
+   - 彻底移除画蛇添足的 `gui_click` 10 按钮像素坐标反解点击模式（`BUTTON_SPECS` / `decode_gui_click` / `parse_cockpit_reply`），将 `1280×960` 驾驶舱右侧升级为**实时 16 帧示波器 + 关键帧差分事件流面板**，并在 3 路相机 AR 上新增 **8 帧连续针尖运动轨迹残影**（实测压缩比 `-72.76%`）；
+   - 修复实证抓出的 2 项漏洞：`SafetyShield.verify_claims` 收紧横偏自报容差 `claim_r_tol_mm=1.0 mm`（补全 `r=0.15 vs 2.35 mm` 细微幻觉拦截）；`ErrorBudgetTracker` 将 SVD `coplanar_risk` 真正耦合进 `eps_pnp_mm` 与 `rss_total_mm`（共面退化时 `RSS` 从 `0.692 → 1.297 mm`）。
+2. **新增 Skydive 风格流式输入引擎（[src/governance/h4_stream.py](src/governance/h4_stream.py)、[src/core/h3_llm_client.py](src/core/h3_llm_client.py)、[src/governance/h4_controller.py](src/governance/h4_controller.py)、[src/audit/h5_replay.py](src/audit/h5_replay.py)）**：
+   - **`SurgicalStreamBuffer`**：持续采集多路相机 `64×48` 亮度 L1 差分与物理位移增量，执行视觉关键帧门控（20 帧混合工况跳过 **60.0%** 冗余画面上传）并输出 `stream_window` 趋势流与 8 帧 3D 针尖轨迹残影；
+   - **`StreamSessionManager`**：锁死稳定系统提示与锚点前缀，后续轮次以递归字典差分 + `batch_id` 增量追加 `StreamDeltaPacket`（剥离旧轮 `reasoning_content` 遵循 DeepSeek 多轮协议）；在真实 48 轮双隧道总控快照回放中实现 **-52.4% 新增载荷压缩（增量轮均值 -60.6%）** 与 **81.9% Prefix KV Cache 可命中前缀占比**，且 100% 通过 `h5_replay` 逐字节重放核验；
+   - **`send_body_stream()` + `StreamPreempted` 中途抢占**：原生 `stream=True` SSE 实时解析（统计 `ttft_s` / `chunks_n`）+ 毫秒级 `abort_check()` 回调——在 LLM 推理中途若发生患者动腿、屈膝、配准换版或停机锁，立刻掐断过时 SSE 流（实测压低 **75.3%** 过期空等延迟），控制器零报错不扣重试即刻以最新流状态重发。
+3. **验证与验收**：
+   - `selftest_h4_innovations.py` 新增 `test_h48_skydive_streaming()`（共 **176 条断言**全绿）；`python scripts/run_tests.py` 44/44 源码文件静态编译零错误、15/15 离线测试套件零失败；重新生成新版无按钮时空流式驾驶舱实测样图 `artifacts/sample_cockpit_1280x960_ar.png` 并肉眼复检通过。
+
 ## `2026-12-21 (v9.2)` — 对标国际标准开源科研仓库的文件管理规范化
 - 补齐开源许可证 **[LICENSE](LICENSE)**（MIT License）与全套 GitHub / Python / 科研标准元文件：[pyproject.toml](pyproject.toml)、[requirements.txt](requirements.txt)、[CITATION.cff](CITATION.cff)、[CONTRIBUTING.md](CONTRIBUTING.md)、[SECURITY.md](SECURITY.md)、[.gitattributes](.gitattributes)；
 - 新增 [.github/workflows/ci.yml](.github/workflows/ci.yml)（自动静态编译、元文件/JSON 校验与推送隐私门控）与标准 Issue 模板（`.github/ISSUE_TEMPLATE/`）；

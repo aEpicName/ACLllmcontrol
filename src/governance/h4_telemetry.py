@@ -524,11 +524,11 @@ def render_run_report(run_id, metrics, summary):
                (op.get("last_plan") or {}).get("authorized")),
             "- **高频底层安全监测器**：巡检次数=`%s`，告警总数=`%s`"
             % (hf.get("checks"), hf.get("n_alerts")),
-            "- **管理学治理看板（LLM 主导 Line-Staff + MBE + Andon-PDCA + H4.7）**：安灯拉响=`%s`（按类 `%s`），PDCA 结案=`%s`（均值 `%s` 轮），MBE 委派步=`%s` / 高层介入=`%s`（委派率 `%s`）"
+            "- **精简治理看板（LLM 主导 MBE + Andon-PDCA + SPC-FMEA + 动态授权 + 魔鬼代言人）**：安灯拉响=`%s`（按类 `%s`），PDCA 结案=`%s`（均值 `%s` 轮），MBE 委派步=`%s` / 高层介入=`%s`（委派率 `%s`）"
             % (gv.get("andon_pulls"), gv.get("andon_by_code"), gv.get("pdca_closed"),
                gv.get("mean_resolution_rounds"), gv.get("mbe_delegated_ops"),
                gv.get("mbe_executive_calls"), gv.get("mbe_delegation_ratio")),
-            "- **H4.7 SPC + 动态 FMEA 与权变授权**：最大 RPN=`%s`（终态 `%s`，态势分布 `%s`），SPC 漂移=`%s`（失控 `%s`），LLM 授权指令=`%s`（主动收紧 `%s` / 安全封顶 `%s`，终态档位 `%s` / `step_scale=%s`）"
+            "- **SPC + 动态 FMEA 与权变授权**：最大 RPN=`%s`（终态 `%s`，态势分布 `%s`），SPC 漂移=`%s`（失控 `%s`），LLM 授权指令=`%s`（主动收紧 `%s` / 安全封顶 `%s`，终态档位 `%s` / `step_scale=%s`）；魔鬼代言人质询=`%s`（缓解推进 `%s` / 采纳暂缓 `%s`）"
             % (gv.get("fmea_max_rpn"), (gv.get("fmea_last") or {}).get("band"),
                gv.get("fmea_band_counts"),
                (eb.get("spc") or {}).get("n_drift_events", 0),
@@ -537,17 +537,16 @@ def render_run_report(run_id, metrics, summary):
                (gv.get("delegation") or {}).get("llm_tighter_overrides", 0),
                (gv.get("delegation") or {}).get("safety_ceiling_caps", 0),
                (gv.get("delegation") or {}).get("effective_level"),
-               (gv.get("delegation") or {}).get("effective_step_scale")),
-            "- **H4.7 HRO WHO 四眼双签与魔鬼代言人**：门控核验=`%s`（双签放行 `%s` / 缺主刀签 `%s` / 参谋 QA 拦 `%s` / 主刀主动 HOLD `%s`），已签门控=`%s`；魔鬼代言人质询=`%s`（主刀缓解推进 `%s` / 采纳暂缓 `%s`）"
-            % ((gv.get("stage_gates") or {}).get("evaluated", 0),
-               (gv.get("stage_gates") or {}).get("approved", 0),
-               (gv.get("stage_gates") or {}).get("blocked_missing_llm", 0),
-               (gv.get("stage_gates") or {}).get("blocked_staff_qa", 0),
-               (gv.get("stage_gates") or {}).get("llm_held", 0),
-               (gv.get("stage_gates") or {}).get("approved_keys", []),
+               (gv.get("delegation") or {}).get("effective_step_scale"),
                (gv.get("devils_advocate") or {}).get("opened", 0),
                (gv.get("devils_advocate") or {}).get("resolved_mitigated", 0),
                (gv.get("devils_advocate") or {}).get("resolved_deferred", 0)),
+            "- **Skydive 风格流式输入引擎**：入流帧=`%s`，关键帧=`%s`（视觉冗余跳过率 `%s`），流会话前缀缓存轮=`%s`，SSE 中途抢占=`%s`"
+            % ((h4m.get("stream") or {}).get("frames_ingested", 0),
+               (h4m.get("stream") or {}).get("keyframes_emitted", 0),
+               (h4m.get("stream") or {}).get("visual_skip_ratio", 0.0),
+               (h4m.get("stream") or {}).get("session_turns", 0),
+               (h4m.get("stream") or {}).get("sse_preemptions", 0)),
         ]
         tm = (m.get("procedure") or {}).get("task_metrics") or {}
         if tm.get("n_tunnels_planned") and int(tm.get("n_tunnels_planned") or 0) > 1:

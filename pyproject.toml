@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "acl-llm-control"
-version = "4.7.0"
-description = "LLM-led safe control, multimodal visual cockpit, and high-reliability organizational governance framework for UR5e + MuJoCo dual-tunnel ACL surgical robotics."
+version = "4.8.0"
+description = "LLM-led streaming multimodal safe control, spatiotemporal visual cockpit, and lean high-reliability governance framework for UR5e + MuJoCo dual-tunnel ACL surgical robotics."
 readme = "README.md"
 license = { file = "LICENSE" }
 requires-python = ">=3.10"

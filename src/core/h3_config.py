@@ -179,12 +179,12 @@ class RunConfig:
     inject_old_frame_at: float = None  # A06：到点后注入一帧乱序旧帧
     # ── H4 创新框架配置（零训练，支持论文各消融档位一键切换）──
     thinking_policy: str = "adaptive"  # adaptive(双速) | always_on | always_off | omit
-    cockpit_mode: str = "off"          # off | hybrid_vision(单张1280x960驾驶舱) | gui_click(Skydive点击)
-    cockpit_ar_overlay: bool = True    # 驾驶舱 3 路相机是否叠加 AR+SoM 标注（可一键消融）
+    cockpit_mode: str = "off"          # off | hybrid_vision(单张1280x960时空流式驾驶舱)
+    cockpit_ar_overlay: bool = True    # 驾驶舱 3 路相机是否叠加 AR+SoM+8帧轨迹残影（可一键消融）
     use_parallel_tools: bool = False   # 总控是否启用 DeepSeek 并行只读诊断工具回环
-    enable_shield: bool = True         # 启用 RoboGuard 根信任安全护栏 + CBF + 代码侧幻觉复算闸门
+    enable_shield: bool = True         # 启用 RoboGuard 根信任安全护栏 + CBF + 幻觉复算闸门
     enable_recovery: bool = True       # 启用 SRT-H 有界闭环纠偏恢复引擎
-    # ── H4.5 / H4.6 双隧道解剖重建 + 避障候选审批 + 异常停线联控 + 管理学治理 + 零真值严格模式 ──
+    # ── H4.5 / H4.6 双隧道解剖重建 + 避障候选审批 + 异常停线联控 + 零真值严格模式 ──
     use_api6_cams: bool = False               # True 时使用三目优化布局（_acl90s_cam3search / api6）
     dual_bone_scene: bool = False             # True 时构建股骨+可动胫骨双刚体膝关节与 8 球双光学追踪
     obstacle_safe_clearance_mm: float = 10.0  # 骨外对齐/跨隧道避障规划安全间隙目标（mm）
@@ -195,12 +195,15 @@ class RunConfig:
     andon_triggers_vision: bool = True        # True 时高频监测拉安灯同步触发低频视觉 LLM 驾驶舱即刻巡检
     parallel_tools_policy: str = "off"        # off | adaptive(异常/门控自动开工具) | always
     keepout_obstacles_ct: list = field(default_factory=list)  # 骨外术中器械/牵开器禁飞球体（CT 系，按估计骨位姿投影）
-    # ── H4.7 LLM 主导的高可靠组织治理（SPC+动态FMEA / 权变控制跨度 / WHO 四眼双签 / 魔鬼代言人）──
-    enable_spc_fmea: bool = True              # True 时运行 SPC 领先指标控制图与动态 FMEA(RPN=S×O×D) 态势评估
+    # ── H4.7 / H4.8 精简治理 + Skydive 风格连续流式输入与抢占式 SSE ──
+    enable_spc_fmea: bool = True              # True 时运行 SPC 领先指标控制图与动态 FMEA(RPN=S×O×D)
     enable_dynamic_delegation: bool = True    # True 时启用 LLM 主导的 L1-L4 权变授权与步长缩放（step_scale）
-    require_dual_key_gates: bool = False      # True 时在关键门控强制主刀 LLM 显式 gate_signoff + 独立参谋 QA 双签
-    enable_devils_advocate: bool = False      # True 时在视觉冲突/漂移/高危余量临界时发起有界魔鬼代言人质询
-    scenario_version: str = "h4.7-2026-12-21"
+    enable_devils_advocate: bool = False      # True 时在视觉冲突/漂移/临界灰区发起有界魔鬼代言人质询
+    enable_stream_input: bool = True          # True 时启用连续流式感知缓冲、关键帧门控与时序轨迹残影
+    enable_stream_sse: bool = False           # True 时在线 API 启用可中途抢占的 SSE 流式接收（默认 False 保持旧单测兼容）
+    stream_session_prefix_cache: bool = False # True 时启用常驻前缀缓存流会话（仅增量发送 StreamDeltaPacket）
+    stream_keyframe_l1_thresh: float = 1.8    # 视觉关键帧 L1 像素差分门限
+    scenario_version: str = "h4.8-2026-12-22"
     notes: str = ""
 
     # ---------- 落盘 ---------- #

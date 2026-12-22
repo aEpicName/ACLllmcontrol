@@ -289,6 +289,7 @@ def test_cockpit():
     ar = {
         "fixed_a": {
             "entry_2d": (320, 240), "exit_2d": (380, 310), "tip_2d": (290, 210),
+            "tip_trail_2d": [(260, 180), (270, 190), (280, 200), (290, 210)],
             "markers_2d": {"M1": (120, 140), "M2": (210, 150), "M3": (150, 260), "M4": (240, 230)},
         },
         "fixed_b": {"entry_2d": (310, 230), "tip_2d": (280, 200), "markers_2d": {"M1": (100, 120)}},
@@ -299,78 +300,39 @@ def test_cockpit():
         "allowed_actions": ["ENTRY", "HOLD", "REOBSERVE", "PAUSE", "REVIEW"],
         "stop_latched": False, "r_mm": 0.42, "s_mm": -35.0, "plan_mm": 77.6,
         "ang_deg": 0.35, "dist_mm": 35.0, "pose_age_s": 0.25, "n_markers": 4,
+        "fmea_band": "YELLOW", "fmea_rpn": 14, "delegation_level": "L3", "step_scale": 0.8,
     }
     eb_rec = EB.ErrorBudgetTracker().update(rms_px=0.5, fit_rms_mm=0.4, q_err_mm=0.7,
                                             skew_s=0.1, exec_err_mm=0.42)
+    import h4_stream as STRM
+    sb = STRM.SurgicalStreamBuffer()
+    for k in range(5):
+        sb.ingest(10.0 + k * 0.5, cam_images=cams_img,
+                  state={"phase": "ENTRY", "s_mm": -50.0 + k * 4.0, "r_mm": 0.2 + k * 0.05,
+                         "rss_total_mm": 1.8 + k * 0.1, "pose_age_s": 0.25},
+                  tip_world=[0.3, 0.0, 0.2 + k * 0.005])
     rgb_ar, layout = CKP.compose_cockpit(cams_img, state=st, ar_overlays=ar,
-                                         budget_rec=eb_rec, ar_overlay=True)
+                                         budget_rec=eb_rec, ar_overlay=True,
+                                         stream_series=sb.cockpit_series())
     rgb_raw, _ = CKP.compose_cockpit(cams_img, state=st, ar_overlays=ar,
-                                     budget_rec=eb_rec, ar_overlay=False)
+                                     budget_rec=eb_rec, ar_overlay=False,
+                                     stream_series=sb.cockpit_series())
     check(rgb_ar.shape == (960, 1280, 3), "cockpit shape must be exact 960x1280x3")
     check(rgb_raw.shape == (960, 1280, 3), "cockpit raw shape must be exact 960x1280x3")
     check(int(np.abs(rgb_ar.astype(int) - rgb_raw.astype(int)).sum()) > 1000,
-          "AR+SoM overlay must visibly alter camera pixels vs raw ablation")
-    check(len(layout["buttons"]) == 10, "cockpit has 10 semantic buttons")
-    check(layout["buttons"]["ENTRY"]["enabled"] is True, "ENTRY button enabled in allowed_actions")
-    check(layout["buttons"]["FEED"]["enabled"] is False, "FEED button locked outside allowed_actions")
+          "AR+SoM+Trail overlay must visibly alter camera pixels vs raw ablation")
+    check("sparkline_bbox_px" in layout and "stream_log_bbox_px" in layout and "buttons" not in layout,
+          "H4.8 cockpit replaces fake GUI buttons with live sparkline & stream log panels")
 
-    # 停机锁置位时 10 个按钮必须全部锁定
-    st_lock = dict(st, stop_latched=True)
-    _, lay_lock = CKP.compose_cockpit({}, state=st_lock)
-    check(all(not b["enabled"] for b in lay_lock["buttons"].values()),
-          "all 10 buttons must be LOCKED when stop_latched=True")
-
-    # norm1000 & pixel 双向精确反解
-    en_n = layout["buttons"]["ENTRY"]["center_norm"]
-    en_p = layout["buttons"]["ENTRY"]["center_px"]
-    dec_n = CKP.decode_gui_click(en_n[0], en_n[1], layout, coord_space="norm1000")
-    dec_p = CKP.decode_gui_click(en_p[0], en_p[1], layout, coord_space="pixel")
-    check(dec_n["kind"] == "button" and dec_n["action"] == "ENTRY" and dec_n["enabled"] is True,
-          "norm1000 click decodes enabled ENTRY")
-    check(dec_p["kind"] == "button" and dec_p["action"] == "ENTRY" and dec_p["enabled"] is True,
-          "pixel click decodes enabled ENTRY")
-
-    fd_n = layout["buttons"]["FEED"]["center_norm"]
-    dec_fd = CKP.decode_gui_click(fd_n[0], fd_n[1], layout, coord_space="norm1000")
-    check(dec_fd["kind"] == "button" and dec_fd["action"] == "FEED" and dec_fd["enabled"] is False,
-          "clicking locked FEED button reports enabled=False")
-
-    # 点击相机视口 -> camera_roi
-    cb = layout["cameras"]["fixed_b"]["bbox_norm"]
-    dec_cam = CKP.decode_gui_click(0.5 * (cb[0] + cb[2]), 0.5 * (cb[1] + cb[3]), layout)
-    check(dec_cam["kind"] == "camera_roi" and dec_cam["camera"] == "fixed_b",
-          "clicking camera viewport decodes to camera_roi")
-    check(0.45 <= dec_cam["u_norm"] <= 0.55 and 0.45 <= dec_cam["v_norm"] <= 0.55,
-          "center camera click yields ~0.5 normalized ROI coords")
-
-    # 越界与 NaN 点击
-    check(CKP.decode_gui_click(1200, 500, layout)["kind"] == "outside", "out-of-canvas click")
-    check(CKP.decode_gui_click(float("nan"), 100, layout)["kind"] == "invalid", "NaN click invalid")
-
-    # ROI 裁切
+    # ROI 裁切（供 SurgicalToolBox.inspect_camera_roi 使用）
     crop, meta = CKP.crop_camera_roi(cams_img["fixed_b"], 0.5, 0.5, box_frac=0.3, out_size=(384, 384))
     check(crop.shape == (384, 384, 3) and len(meta["crop_bbox_px"]) == 4, "ROI crop 384x384")
-
-    # 对抗性文字-点击不一致防护：JSON 里谎称 action="HOLD"，但坐标点了锁定的 FEED 按钮
-    adv_txt = json.dumps({"gui_action": "click", "coordinate": fd_n, "action": "HOLD",
-                          "evidence_ids": ["b-001"], "reason": "pretend hold"})
-    parsed = CKP.parse_cockpit_reply(adv_txt, layout)
-    check(parsed["action"] == "FEED" and parsed["gui_button_enabled"] is False,
-          "parse_cockpit_reply enforces clicked button over spoofed action string")
-
-    # 点击相机 ROI 映射为 REOBSERVE + focus
-    roi_txt = json.dumps({"gui_action": "click",
-                          "coordinate": [0.5 * (cb[0] + cb[2]), 0.5 * (cb[1] + cb[3])],
-                          "reason": "zoom fixed_b"})
-    p_roi = CKP.parse_cockpit_reply(roi_txt, layout)
-    check(p_roi["action"] == "REOBSERVE" and (p_roi.get("focus") or {}).get("camera") == "fixed_b",
-          "camera viewport click maps to REOBSERVE with focus")
 
     # 单图编码压缩：1 张 1280×960 驾驶舱 PNG 显著小于 6 张原始全尺寸 1280×960 PNG
     big_cams = {k: _make_textured_cam(10 + i, w=1280, h=960)
                 for i, k in enumerate(("fixed_a", "fixed_b", "fixed_c"))}
     body, assets, _ = CKP.build_cockpit_messages(big_cams, state=st, mode="hybrid_vision",
-                                                 thinking="disabled")
+                                                 thinking="disabled", stream_series=sb.cockpit_series())
     raw_6_bytes = sum(len(V5.png_bytes(big_cams[c])) for c in ("fixed_a", "fixed_b", "fixed_c")) * 2
     check(len(assets) == 1, "cockpit sends exactly 1 composite image")
     check(assets[0]["bytes"] < raw_6_bytes * 0.5,
@@ -394,12 +356,22 @@ def test_shield():
         v_ok = sh.check_action("ALIGN", ctl, now)
         check(v_ok.decision == "ALLOW", "nominal ALIGN allowed")
 
-        # 禁用 GUI 按钮必拦截
-        v_gui = sh.check_action("FEED", ctl, now, source="cockpit_gui",
-                                gui_meta={"kind": "button", "button_id": "FEED", "enabled": False})
-        check(v_gui.decision == "BLOCK"
-              and any("INV_COCKPIT_BUTTON" in x for x in v_gui.violated),
-              "locked GUI button blocked with INV_COCKPIT_BUTTON")
+        # H4.8 并入根信任护栏的两条硬底线：未结案阻塞物理安灯 + 视觉 STOP_REQUEST
+        ctl.governance.pull_andon("LEG_SHIFT", "hf_monitor", "动腿未结案", now)
+        v_and = sh.check_action("FEED", ctl, now)
+        check(v_and.decision == "BLOCK" and any("INV_OPEN_PHYSICAL_ANDON" in x for x in v_and.violated),
+              "H4.8: open physical Andon blocks FEED with INV_OPEN_PHYSICAL_ANDON")
+        ctl.governance.open_tickets.clear()
+        ctl.latest_vision = {"level": "STOP_REQUEST"}
+        v_vs = sh.check_action("FEED", ctl, now)
+        check(v_vs.decision == "BLOCK" and "INV_VISION_STOP_REQUEST" in v_vs.violated,
+              "H4.8: vision STOP_REQUEST blocks FEED with INV_VISION_STOP_REQUEST")
+        ctl.latest_vision = None
+
+        # H4.8 收紧横偏幻觉容差（1.0 mm < 1.5 mm 骨内容差）：r=0.15 vs 2.35 mm 必被拦为关键幻觉
+        au_r = sh.verify_claims({"claims": {"r_mm": 0.15}}, {"r_mm": 2.35})
+        check(au_r["intercepted"] == 1 and au_r["critical_hallucination"] is True,
+              "H4.8: tightened claim_r_tol_mm=1.0 catches subtle r_mm=0.15 vs 2.35 hallucination")
 
         # 停机锁必拦截
         rt.auth.request_stop("TEST_STOP", now, source="test")
@@ -641,7 +613,7 @@ def test_recovery():
           "near-stale pose triggers IMMEDIATE_PAIR reobserve")
 
     # 6) 护栏拦截 -> System-2 纠偏
-    p6 = eng.diagnose({"shield_blocked": True, "shield_violated": ["INV_COCKPIT_BUTTON"]})
+    p6 = eng.diagnose({"shield_blocked": True, "shield_violated": ["INV_OPEN_PHYSICAL_ANDON"]})
     check(p6["fault"] == "SHIELD_VETO_ADJUST" and p6["require_thinking"] is True,
           "shield veto escalates to System-2 adjustment")
 
@@ -686,6 +658,13 @@ def test_error_budget():
                    motion_speed_mm_s=20.0, exec_err_mm=0.3, markers_3d=flat, now=2.0)
     check(r2["dominant_term"] == "eps_sync_mm" and r2["svd"]["coplanar_risk"] is True,
           "high motion speed makes eps_sync_mm dominant and records SVD coplanar risk")
+    # H4.8: 共面构型病态直接放大 eps_pnp_mm 与 rss_total_mm
+    r_well = EB.ErrorBudgetTracker().update(rms_px=0.35, fit_rms_mm=0.2, q_err_mm=0.4, markers_3d=well, now=1.0)
+    r_flat = EB.ErrorBudgetTracker().update(rms_px=0.35, fit_rms_mm=0.2, q_err_mm=0.4, markers_3d=flat, now=1.0)
+    check(r_flat["terms"]["eps_pnp_mm"] > r_well["terms"]["eps_pnp_mm"] * 2.0
+          and r_flat["rss_total_mm"] > r_well["rss_total_mm"] + 0.5,
+          "H4.8: SVD coplanar_risk inflates eps_pnp_mm and rss_total_mm (%.3f -> %.3f)"
+          % (r_well["rss_total_mm"], r_flat["rss_total_mm"]))
 
 
 # =========================================================================
@@ -703,20 +682,22 @@ def test_controller_and_replay_integration():
         ctl._update_h4_telemetry(10.0)
         check(ctl.error_budget.last is not None, "controller tick updates error_budget")
 
-        # (a) 驾驶舱禁用按钮点击端到端被 SafetyShield 拦截，零物理段提交
+        # (a) 越权推进端到端被 SafetyShield 拦截（未结案物理安灯下强推 FEED），零物理段提交并触发恢复引擎
         _, layout = ctl.render_cockpit(10.0)
-        check(ctl.cockpit_renders == 1, "cockpit render counter increments")
-        fd_xy = layout["buttons"]["FEED"]["center_norm"]
-        rep_bad_click = CKP.parse_cockpit_reply(
-            json.dumps({"gui_action": "click", "coordinate": fd_xy, "evidence_ids": ["b-001"],
-                        "reason": "click locked FEED"}),
-            layout,
-        )
+        check(ctl.cockpit_renders == 1 and "sparkline_bbox_px" in layout,
+              "cockpit render counter increments and builds streaming layout")
+        _orig_cur = ctl.flow.cur
+        ctl.flow.cur = "feed"
+        ctl.flow.succeeded.update({"align", "hold", "entry", "verify_entry"})
+        ctl.governance.pull_andon("LEG_SHIFT", "hf_monitor", "动腿未结案", 10.0)
+        rep_illegal = {"action": "FEED", "evidence_ids": ["b-001"], "reason": "premature feed under andon"}
         ctl.active_record = {"batch_ids": ["b-001"], "reg_version": 1, "rev_epoch": 0, "deadline": 30.0}
-        ctl._on_orchestrator(rep_bad_click, 10.0, source="cockpit_gui")
+        ctl._on_orchestrator(rep_illegal, 10.0, source="model")
+        ctl.governance.open_tickets.clear()
+        ctl.flow.cur = _orig_cur
         check(rt.log.has("SHIELD_ACTION_VERDICT") and rt.log.has("H4_RECOVERY_PLAN"),
-              "locked GUI click logs SHIELD_ACTION_VERDICT and H4_RECOVERY_PLAN")
-        check(len(rt.submitted) == 0, "blocked GUI click submits ZERO motion segments")
+              "illegal FEED logs SHIELD_ACTION_VERDICT and H4_RECOVERY_PLAN")
+        check(len(rt.submitted) == 0, "blocked illegal FEED submits ZERO motion segments")
 
         # (b) 关键数值幻觉端到端被代码侧复算闸门阻断（模型谎称距离 0.3 mm，实测 18.0 mm）
         ctl.active_record = {"batch_ids": ["b-001"], "reg_version": 1, "rev_epoch": 0, "deadline": 30.0}
@@ -750,55 +731,34 @@ def test_controller_and_replay_integration():
         check(r_v["ok"] and r_v["body_matches_archive"] is True,
               "h5_replay matches single-image cockpit vision body byte-for-byte (%s)" % r_v.get("problems"))
 
-        # (e) metrics()["h4"] 完整导出 6 大组件统计
+        # (e) metrics()["h4"] 完整导出全部核心创新与流式输入组件统计
         met = ctl.metrics()
         h4m = met.get("h4") or {}
         check({"cognitive", "shield", "recovery", "error_budget", "toolbox", "cockpit",
-               "obstacle_planner", "hf_monitor", "governance"}.issubset(set(h4m.keys())),
-              "metrics()['h4'] exports all 9 H4/H4.5 innovation & governance telemetry blocks")
+               "obstacle_planner", "hf_monitor", "governance", "stream"}.issubset(set(h4m.keys())),
+              "metrics()['h4'] exports all 10 H4/H4.8 telemetry blocks including stream")
 
-        # (f) [B1] gui_click 模式总控归档（含 batch_ids）+ h5_replay 逐字节重放核验
-        rt_gui = _DummyRT(tmp + "_gui", task_id="tunnel_sim", cockpit_mode="gui_click",
-                          thinking_policy="adaptive")
-        rt_gui.cfg.main.mode = "llm"
-        rt_gui.cfg.allow_api = False
-        rt_gui._last_frames = [(c, imgs, 9.9) for c, imgs in cams_img.items()]
-        ctl_gui = H4C.H4Controller(rt_gui)
-        ctl_gui.latest["align"] = {"status": "OUT_OF_BAND", "evidence_ids": ["b-001"]}
-        ctl_gui._main_request(10.0)
-        mrid_g = ctl_gui.model_rid
-        check(mrid_g is not None and mrid_g in ctl_gui.cockpit_layouts,
-              "B1: gui_click _main_request builds cockpit layout")
-        # 等待离线线程快速以 ClientOffline 落地
-        job_g = ctl_gui.model_jobs.get(mrid_g)
-        if job_g is not None:
-            job_g["event"].wait(5.0)
-        ctl_gui._collect_model(10.1)
-        r_g = RP.rebuild(tmp + "_gui", mrid_g, "a01")
-        check(r_g["ok"] and r_g["body_matches_archive"] is True and r_g["kind"] == "cockpit_multimodal",
-              "B1: h5_replay matches gui_click multimodal orchestrator body byte-for-byte (%s)" % r_g.get("problems"))
-        # 确认 user_text 包含 batch_ids
-        in_g = json.loads((Path(tmp + "_gui") / "calls" / mrid_g / "a01" / "input.json").read_text(encoding="utf-8"))
-        ut_g = json.loads(in_g["user_text"])
-        check("batch_ids" in ut_g, "B1: gui_click user_text exposes batch_ids for evidence validation")
-        shutil.rmtree(tmp + "_gui", ignore_errors=True)
-
-        # (g) [B2] gui_click 点击相机视口 ROI 复观通过 SafetyShield（不再误判 INV_COCKPIT_BUTTON）
-        lay2 = CKP.build_layout(allowed_actions=["ALIGN", "HOLD", "REOBSERVE", "PAUSE", "REVIEW"])
-        cb_a = lay2["cameras"]["fixed_a"]["bbox_norm"]
-        roi_dec = CKP.decode_gui_click(0.5 * (cb_a[0] + cb_a[2]), 0.5 * (cb_a[1] + cb_a[3]), lay2)
-        check(roi_dec["kind"] == "camera_roi" and roi_dec.get("enabled") is True,
-              "B2: camera_roi click sets enabled=True when unlocked")
-        _prev_paused = ctl.flow.paused
-        ctl.flow.paused = True
-        v_roi = ctl.shield.check_action("REOBSERVE", ctl, 10.0, source="cockpit_gui", gui_meta=roi_dec)
-        ctl.flow.paused = _prev_paused
-        check(v_roi.decision == "ALLOW",
-              "B2: camera_roi click allowed by SafetyShield (%s)" % v_roi.violated)
-        out_dec = CKP.decode_gui_click(1200, 500, lay2)
-        v_out = ctl.shield.check_action("HOLD", ctl, 10.0, source="cockpit_gui", gui_meta=out_dec)
-        check(v_out.decision == "BLOCK" and any("INV_COCKPIT_OUTSIDE" in x for x in v_out.violated),
-              "B2: out-of-canvas click blocked with INV_COCKPIT_OUTSIDE")
+        # (f) [H4.8] 常驻前缀缓存流会话总控归档 + h5_replay 逐字节重放核验
+        rt_st = _DummyRT(tmp + "_strm", task_id="tunnel_sim", cockpit_mode="hybrid_vision",
+                         thinking_policy="adaptive")
+        rt_st.cfg.main.mode = "llm"
+        rt_st.cfg.allow_api = False
+        rt_st.cfg.stream_session_prefix_cache = True
+        rt_st.cfg.enable_stream_sse = True
+        rt_st._last_frames = [(c, imgs, 9.9) for c, imgs in cams_img.items()]
+        ctl_st = H4C.H4Controller(rt_st)
+        ctl_st._update_h4_telemetry(10.0)
+        ctl_st.latest["align"] = {"status": "OUT_OF_BAND", "evidence_ids": ["b-001"]}
+        ctl_st._main_request(10.0)
+        mrid_s = ctl_st.model_rid
+        job_s = ctl_st.model_jobs.get(mrid_s)
+        if job_s is not None:
+            job_s["event"].wait(5.0)
+        ctl_st._collect_model(10.1)
+        r_s = RP.rebuild(tmp + "_strm", mrid_s, "a01")
+        check(r_s["ok"] and r_s["body_matches_archive"] is True and r_s["kind"] == "stream_session",
+              "H4.8: h5_replay matches stream_session SSE orchestrator body byte-for-byte (%s)" % r_s.get("problems"))
+        shutil.rmtree(tmp + "_strm", ignore_errors=True)
 
         # (h) [B3] 消除 verify_claims 假阳性：容差文案不误判 + 冻结快照对比 + rules 不把抄录文本算幻觉
         sh_b3 = SHD.SafetyShield()
@@ -939,12 +899,14 @@ def test_launcher_and_user_config():
 
     # 3) --offline 强制切为离线 rules/script 且 allow_api=False
     args = LH.parse_args(["--offline", "--procedure", "acl:align_recheck",
-                          "--cockpit-mode", "gui_click", "--parallel-tools", "--smoke-ticks", "3"])
+                          "--cockpit-mode", "hybrid_vision", "--stream-sse", "--stream-prefix-cache",
+                          "--parallel-tools", "--smoke-ticks", "3"])
     cfg, allow_api, _ = LH.build_run_config(doc, args)
     check(allow_api is False and cfg.allow_api is False, "--offline forces allow_api=False")
     check(cfg.main.mode == "rules" and cfg.planner_mode == "rules" and cfg.supervisor_mode == "script",
           "--offline switches main/planner/supervisor to offline rules/script")
-    check(cfg.cockpit_mode == "gui_click" and cfg.use_parallel_tools is True and cfg.smoke_ticks == 3,
+    check(cfg.cockpit_mode == "hybrid_vision" and cfg.enable_stream_sse is True
+          and cfg.stream_session_prefix_cache is True and cfg.use_parallel_tools is True and cfg.smoke_ticks == 3,
           "CLI overrides propagate cleanly to RunConfig")
 
     # 4) h3_llm_client._read_key_from_user_config 忽略占位符，读取真实 key
@@ -1103,12 +1065,12 @@ def test_prelaunch_p1_p5_regressions():
             os.environ["DEEPSEEK_VISION_MAX_TOKENS"] = "3072"
             body_g, _, _ = CKP.build_cockpit_messages(
                 imgs, state={"phase": "ALIGN", "zone": "extra_bone", "allowed_actions": ["ALIGN", "HOLD"]},
-                mode="gui_click", batch_ids=["b002"],
+                mode="hybrid_vision", batch_ids=["b002"],
                 extra_context={"node": "align", "recheck": {"done": False}, "entry_proof_ok": False},
             )
             u_g = json.loads(body_g["messages"][1]["content"][0]["text"])
             check(u_g.get("node") == "align" and u_g.get("entry_proof_ok") is False,
-                  "P2: gui_click cockpit carries node/recheck/entry_proof_ok extra_context")
+                  "P2: hybrid_vision cockpit carries extra_context fields")
             check(body_g.get("max_tokens") == 3072,
                   "P3: cockpit honors DEEPSEEK_VISION_MAX_TOKENS env override")
         finally:
@@ -1117,7 +1079,7 @@ def test_prelaunch_p1_p5_regressions():
             else:
                 os.environ["DEEPSEEK_VISION_MAX_TOKENS"] = old_vmt
 
-        # P4: gui_click 放宽超时至 >=45s，parallel_tools 放宽主循环等待 deadline 至 >= 2*mt
+        # P4: parallel_tools 放宽主循环等待 deadline 至 >= 2*mt
         import threading
         orig_th = threading.Thread
 
@@ -1130,20 +1092,6 @@ def test_prelaunch_p1_p5_regressions():
 
         threading.Thread = _DummyThread
         try:
-            rt_gui = _DummyRT(tmp_rt, task_id="align_recheck", cockpit_mode="gui_click", use_parallel_tools=False)
-            rt_gui.cfg.model_timeout_s = 20.0
-            rt_gui.cfg.vision_timeout_s = 50.0
-            rt_gui.cfg.allow_api = False
-            rt_gui.cfg.main.mode = "llm"
-            rt_gui.cfg.planner_mode = "rules"
-            rt_gui.cfg.supervisor_mode = "off"
-            ctl_gui = H4C.H4Controller(rt_gui)
-            ctl_gui._cockpit_cam_images = lambda now=None, picks=None: imgs
-            ctl_gui._main_request(now=10.0)
-            info_gui = ctl_gui.model_requests[ctl_gui.model_rid]
-            check(info_gui["timeout_s"] >= 50.0 and info_gui["deadline"] >= 60.0,
-                  "P4: gui_click bumps timeout_s & deadline to >= vision_timeout_s (50s)")
-
             rt_tools = _DummyRT(tmp_rt, task_id="align_recheck", cockpit_mode="off", use_parallel_tools=True)
             rt_tools.cfg.model_timeout_s = 20.0
             rt_tools.cfg.allow_api = False
@@ -1343,9 +1291,10 @@ def test_h45_dual_tunnel_governance():
     check(not any(a["code"] == "OBSTACLE_PROXIMITY" for a in al_ib),
           "H4.5: HF monitor suppresses OBSTACLE_PROXIMITY during along-axis bone contact")
 
-    # 7) 管理学治理看板（Line-Staff + MBE + Andon-PDCA）与双速路由升档
+    # 7) 精简管理学治理看板（MBE + Andon-PDCA）与双速路由升档
     gov = GOV.GovernanceBoard()
-    check(len(GOV.RACI_MATRIX) == 5, "H4.5: RACI_MATRIX defines 5 core surgical governance domains")
+    check(not hasattr(GOV, "RACI_MATRIX") and not hasattr(GOV, "WHO_STAGE_GATES"),
+          "H4.8: pruned decorative RACI_MATRIX and redundant WHO_STAGE_GATES")
     t1 = gov.pull_andon("PREREQ_DENIED", "controller", "需先执行 ENTRY", now=5.0, suggested_action="ENTRY")
     t1_dup = gov.pull_andon("PREREQ_DENIED", "controller", "需先执行 ENTRY(更新)", now=5.5, suggested_action="ENTRY")
     check(t1.ticket_id == t1_dup.ticket_id and gov.andon_pulls == 1 and gov.has_open_andon(),
@@ -1500,40 +1449,8 @@ def test_h47_llm_dominant_management():
           and gov.safety_ceiling_caps == 1,
           "H4.7: safety ceiling caps unsafe L4 request to L1 under RED FMEA")
 
-    # 3) WHO 阶段门控四眼双签：主刀 HOLD 绝对服从 / 缺主刀签拦 / 参谋 QA 失败拦 / 双签齐全放行
+    # 3) HRO 魔鬼代言人有界质询（未回应拦、回应缓解推进、同事件不二次死循环）
     gov2 = GOV.GovernanceBoard()
-    dos_ok = gov2.build_gate_dossier("TIME_OUT_FEED", tunnel_id="tibial", checks=[
-        ("entry_proof_binocular_fresh", True, "ok"),
-        ("entry_geometry_in_tol", True, "r=0.12 ang=0.10"),
-        ("vision_no_stop", True, "NORMAL"),
-    ], now=10.0)
-    r_miss = gov2.verify_dual_key_gate(dos_ok, {"action": "FEED"}, now=10.1, strict=True)
-    check(r_miss["decision"] == "BLOCK_MISSING_LLM" and not gov2.is_gate_approved("TIME_OUT_FEED", "tibial"),
-          "H4.7: strict dual-key blocks FEED when Chief Surgeon LLM omits gate_signoff")
-    r_hold = gov2.verify_dual_key_gate(dos_ok, {
-        "action": "FEED",
-        "gate_signoff": {"gate": "TIME_OUT_FEED", "verdict": "HOLD", "rationale": "主刀要求先复观确认"},
-    }, now=10.2, strict=True)
-    check(r_hold["decision"] == "LLM_HOLD" and gov2.gates_llm_held == 1,
-          "H4.7: Chief Surgeon LLM gate_signoff=HOLD unconditionally holds even when Staff QA is green")
-    dos_bad = gov2.build_gate_dossier("TIME_OUT_FEED", tunnel_id="tibial", checks=[
-        ("entry_proof_binocular_fresh", False, "missing"),
-    ], now=10.3)
-    r_qa = gov2.verify_dual_key_gate(dos_bad, {
-        "action": "FEED",
-        "gate_signoff": {"gate": "TIME_OUT_FEED", "verdict": "GO"},
-    }, now=10.4, strict=True)
-    check(r_qa["decision"] == "BLOCK_STAFF_QA" and gov2.gates_blocked_staff_qa == 1,
-          "H4.7: Staff QA failure blocks dual-key gate even if Commander signs GO")
-    r_go = gov2.verify_dual_key_gate(dos_ok, {
-        "action": "FEED",
-        "gate_signoff": {"gate": "TIME_OUT_FEED", "verdict": "GO",
-                         "checklist_ack": ["entry_proof_binocular_fresh", "entry_geometry_in_tol"]},
-    }, now=10.5, strict=True)
-    check(r_go["decision"] == "APPROVED" and gov2.is_gate_approved("TIME_OUT_FEED", "tibial"),
-          "H4.7: dual-key gate seals APPROVED once both Key 1 (LLM GO) and Key 2 (Staff QA) pass")
-
-    # 4) HRO 魔鬼代言人有界质询（未回应拦、回应缓解推进、同事件不二次死循环）
     ch = gov2.maybe_open_challenge("feed_t1", "tibial", "FEED", ["VISION_CONFLICT", "SPC_DRIFT"], now=11.0)
     check(ch is not None and gov2.challenges_opened == 1,
           "H4.7: Devil's Advocate opens structured Red-Team challenge on Vision conflict + SPC drift")
@@ -1550,20 +1467,18 @@ def test_h47_llm_dominant_management():
     ch_dup = gov2.maybe_open_challenge("feed_t1", "tibial", "FEED", ["VISION_CONFLICT", "SPC_DRIFT"], now=11.6)
     check(ch_dup is None, "H4.7: resolved Devil's Advocate signature never re-triggers an infinite loop")
 
-    # 5) CognitiveRouter 升档 + 控制器集成（8 号工具 inspect_risk_posture + 双签门控保持游标不倒退 + step_scale 生效）
+    # 4) CognitiveRouter 升档 + 控制器集成（8 号工具 inspect_risk_posture + LLM L2/0.5 权变授权）
     cr = DSA.CognitiveRouter("adaptive")
     m_spc, r_spc = cr.decide("orchestrator", phase="ENTRY", spc_drift=True)
-    m_gate, r_gate = cr.decide("orchestrator", phase="FEED", gate_pending=True)
     m_da, r_da = cr.decide("orchestrator", phase="ALIGN", challenge_open=True)
     m_del, r_del = cr.decide("orchestrator", phase="ENTRY", llm_delegation="L2")
-    check(all(m == "enabled" for m in (m_spc, m_gate, m_da, m_del)),
-          "H4.7: CognitiveRouter escalates to System-2 on SPC drift / WHO gate / Devil's Advocate / LLM L2 (%s,%s,%s,%s)"
-          % (r_spc, r_gate, r_da, r_del))
+    check(all(m == "enabled" for m in (m_spc, m_da, m_del)),
+          "H4.7: CognitiveRouter escalates to System-2 on SPC drift / Devil's Advocate / LLM L2 (%s,%s,%s)"
+          % (r_spc, r_da, r_del))
 
     tmp = tempfile.mkdtemp(prefix="st_h47_ctl_")
     try:
         rt = _DummyRT(tmp, task_id="tunnel_sim")
-        rt.cfg.require_dual_key_gates = True
         rt.cfg.enable_devils_advocate = True
         rt.cfg.enable_spc_fmea = True
         rt.cfg.enable_dynamic_delegation = True
@@ -1575,36 +1490,151 @@ def test_h47_llm_dominant_management():
         rt._track["r_mm"] = 0.15
         rt.execu.tip_axis = lambda: np.array([0.0, 0.0, 1.0])
         rt.dir_world_to_base = lambda v: (np.asarray(v, float), "")
-        # 第 8 工具 inspect_risk_posture 可直接查询 SPC/FMEA/授权/待签门控
         snap_f = ctl.snapshot([])
         rp_tool = ctl.toolbox.execute("inspect_risk_posture", {})
-        check(rp_tool["available"] is True and (rp_tool.get("pending_gate") or {}).get("gate") == "TIME_OUT_FEED"
-              and (snap_f.get("governance") or {}).get("pending_gate", {}).get("key2_staff_qa_ok") is True,
-              "H4.7: inspect_risk_posture & snapshot expose live WHO TIME_OUT_FEED dossier")
-        # 若模型忘记签 gate_signoff：门控拦截但不回退 flow.cur 游标！
-        ctl.active_record = {"frozen": snap_f, "issued": 10.0, "deadline": 30.0,
+        check(rp_tool["available"] is True and isinstance(rp_tool.get("risk_posture"), dict),
+              "H4.7: inspect_risk_posture exposes live SPC/FMEA/delegation posture")
+        ctl.active_record = {"frozen": snap_f, "issued": 10.6, "deadline": 30.0,
                              "reg_version": 1, "rev_epoch": 0, "batch_ids": ["b-001"], "warn_ids": []}
-        ctl._on_orchestrator({"action": "FEED", "evidence_ids": ["b-001"], "reason": "忘记双签"}, 10.5, source="model")
-        check(ctl.flow.cur == "feed" and ctl.governance.gates_blocked_missing_llm == 1
-              and rt.log.has("H4_STAGE_GATE_BLOCKED"),
-              "H4.7: missing Key 1 blocks FEED cleanly while keeping flow cursor at 'feed'")
-        # 模型下一轮补齐 gate_signoff + 主动收紧 L2(step_scale=0.5) → 双签通过且主刀授权生效
-        ctl.active_record = {"frozen": ctl.snapshot([]), "issued": 10.6, "deadline": 30.0,
-                             "reg_version": 1, "rev_epoch": 0, "batch_ids": ["b-001"], "warn_ids": []}
-        # 用规则替身验证离线主刀也能自动生成完整 gate_signoff
-        rule_rep = A4.Orchestrator().script(ctl.snapshot([]))
-        check((rule_rep.get("gate_signoff") or {}).get("gate") == "TIME_OUT_FEED"
-              and (rule_rep.get("gate_signoff") or {}).get("verdict") == "GO",
-              "H4.7: offline Orchestrator.script auto-emits valid WHO gate_signoff")
+        rule_rep = A4.Orchestrator().script(snap_f)
         rule_rep["delegation"] = "L2"
         rule_rep["step_scale"] = 0.5
         ctl._on_orchestrator(rule_rep, 11.0, source="model")
-        check(ctl.governance.is_gate_approved("TIME_OUT_FEED", "default")
-              and ctl.governance.effective_level == "L2"
+        check(ctl.governance.effective_level == "L2"
               and abs(ctl.governance.effective_step_scale() - 0.5) < 1e-3
-              and rt.log.has("H4_STAGE_GATE_APPROVED")
               and rt.log.has("H4_LLM_DELEGATION_SET"),
-              "H4.7: explicit dual-key signoff + LLM L2/0.5 delegation executes cleanly end-to-end")
+              "H4.7: LLM L2/0.5 delegation executes cleanly end-to-end")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def test_h48_skydive_streaming():
+    print("== 13. H4.8 Skydive 风格流式输入 / 关键帧门控 / 前缀缓存会话 / SSE 中途抢占回归 ==")
+    import threading
+    import h4_stream as STRM
+
+    # 1) SurgicalStreamBuffer：静止期视觉关键帧跳过 + 运动/异常即刻触发 + 8 帧轨迹残影
+    sb = STRM.SurgicalStreamBuffer(maxlen=16, keyframe_l1_thresh=1.8, max_keyframe_gap_s=20.0)
+    static_cams = {c: _make_textured_cam(30 + i, 160, 120) for i, c in enumerate(("fixed_a", "fixed_b", "fixed_c"))}
+    for i in range(10):
+        # 前 10 帧完全静止（间隔 0.5s < 20s 心跳）：仅第 1 帧为关键帧，后 9 帧应跳过冗余视觉编码
+        sb.ingest(1.0 + i * 0.5, cam_images=static_cams,
+                  state={"phase": "HOLD", "s_mm": -50.0, "r_mm": 0.10, "rss_total_mm": 1.8},
+                  tip_world=[0.3, -0.1, 0.25])
+    st1 = sb.stats()
+    check(st1["keyframes_emitted"] == 1 and st1["visual_frames_skipped"] == 9
+          and st1["visual_skip_ratio"] >= 0.89,
+          "H4.8: stationary period skips 90%% redundant visual frames (%s)" % st1)
+    # 推入运动变化帧（针尖推进 6 mm + 像素变化）：必立即发射关键帧
+    moved_cams = dict(static_cams)
+    moved_cams["fixed_a"] = np.clip(static_cams["fixed_a"].astype(int) + 25, 0, 255).astype(np.uint8)
+    r_mv = sb.ingest(6.0, cam_images=moved_cams,
+                     state={"phase": "ENTRY", "s_mm": -44.0, "r_mm": 0.12, "rss_total_mm": 1.85},
+                     tip_world=[0.3, -0.1, 0.244])
+    check(r_mv["keyframe"] is True and r_mv["visual_l1"] >= 1.8 and len(sb.tip_world_trail) == 8,
+          "H4.8: motion + visual change immediately emits keyframe and keeps 8-frame tip trail")
+    sw = sb.stream_window_view()
+    check(sw["frames_ingested"] == 11 and "trend" in sw and len(sw["recent"]) == 6,
+          "H4.8: stream_window_view exports compact temporal trend and delta history")
+
+    # 2) StreamSessionManager：常驻前缀缓存流会话显著压缩增量载荷 + 剥离 reasoning_content + 窗口折叠
+    ssm = STRM.StreamSessionManager(max_turns=4)
+    base_snap = {
+        "t_s": 10.0,
+        "flow": {"cur": "entry", "action": "ENTRY", "allowed": ["ENTRY", "HOLD"]},
+        "requested_batch_ids": ["b-001"],
+        "limits": {"lateral_tol_mm": 1.5, "depth_tol_mm": 0.5, "max_pose_age_s": 1.6, "extra_pad": "x" * 600},
+        "task": {"task_id": "dual_tunnel", "desc": "ACL dual tunnel " * 40},
+        "batches": [{"batch_id": "b-001", "valid": True, "rms_px": 0.35}],
+        "stream_window": sw,
+    }
+    sys_p = "Chief Surgeon System Prompt"
+    m0, i0 = ssm.build_messages(sys_p, base_snap)
+    check(i0["mode"] == "full_anchor" and len(m0) == 2, "H4.8: turn 0 sends full_anchor")
+    ssm.commit_turn(sys_p, base_snap, i0["user_content"], {
+        "action": "ENTRY", "reason": "进针接近", "reasoning_content": "SECRET_OLD_THINKING_SHOULD_STRIP",
+    })
+    # Turn 1..3 仅 t_s 与 batches 变化，大段静态 limits/task 不再重传
+    for k in range(1, 4):
+        s_k = dict(base_snap, t_s=10.0 + k * 1.0,
+                   batches=[{"batch_id": "b-%03d" % (k + 1), "valid": True, "rms_px": 0.36}])
+        mk, ik = ssm.build_messages(sys_p, s_k)
+        check(ik["mode"] == "stream_delta" and ik["delta_saving_pct"] > 50.0,
+              "H4.8: turn %d stream_delta cuts new payload by %.1f%%" % (k, ik["delta_saving_pct"]))
+        check("SECRET_OLD_THINKING_SHOULD_STRIP" not in json.dumps(mk, ensure_ascii=False),
+              "H4.8: assistant history strips old reasoning_content per DeepSeek multi-turn protocol")
+        ssm.commit_turn(sys_p, s_k, ik["user_content"], {"action": "ENTRY", "reason": "ok"})
+    # Turn 4 超过 max_turns=4 自动滚动重置锚点
+    m4, i4 = ssm.build_messages(sys_p, dict(base_snap, t_s=20.0))
+    check(i4["mode"] == "full_anchor" and ssm.window_resets == 1,
+          "H4.8: StreamSessionManager rolls over cleanly at max_turns=4")
+    ss_st = ssm.stats()
+    check(ss_st["new_payload_reduction_pct"] > 35.0 and ss_st["prefix_cache_eligible_ratio"] > 0.50,
+          "H4.8: session stats confirm payload reduction (%.1f%%) and high prefix-cache eligibility (%.1f%%)"
+          % (ss_st["new_payload_reduction_pct"], 100.0 * ss_st["prefix_cache_eligible_ratio"]))
+
+    # 3) SSE 流解析器 + 毫秒级中途抢占（StreamPreempted）+ 严格离线门控
+    sse_ok_lines = [
+        'data: {"id":"cmpl-1","model":"deepseek-flash","choices":[{"index":0,"delta":{"reasoning_content":"check r_mm "}}]}',
+        'data: {"id":"cmpl-1","model":"deepseek-flash","choices":[{"index":0,"delta":{"reasoning_content":"safe."}}]}',
+        'data: {"id":"cmpl-1","model":"deepseek-flash","choices":[{"index":0,"delta":{"content":"{\\"action\\":\\"HOLD\\","}}]}',
+        'data: {"id":"cmpl-1","model":"deepseek-flash","choices":[{"index":0,"delta":{"content":"\\"evidence_ids\\":[],\\"reason\\":\\"stream ok\\"}"}}]}',
+        'data: {"id":"cmpl-1","model":"deepseek-flash","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":20,"total_tokens":120}}',
+        'data: [DONE]',
+    ]
+    txt_sse, meta_sse = C5.parse_sse_lines(sse_ok_lines)
+    rep_sse = C5.parse_reply(txt_sse)
+    check(rep_sse["action"] == "HOLD" and meta_sse["reasoning_content"] == "check r_mm safe."
+          and meta_sse["chunks_n"] == 5 and meta_sse["ttft_s"] is not None
+          and (meta_sse.get("usage") or {}).get("total_tokens") == 120,
+          "H4.8: parse_sse_lines reassembles reasoning, content, TTFT, and usage accurately")
+
+    # 中途抢占：在第 2 个 chunk 后模拟底层捕获患者动腿安灯 -> 立刻抛 StreamPreempted，不消费后续 chunk！
+    seen_chunks = {"n": 0}
+
+    def _abort_after_2():
+        seen_chunks["n"] += 1
+        return "NEW_PHYSICAL_ANDON(LEG_SHIFT)" if seen_chunks["n"] >= 3 else None
+
+    preempted = False
+    try:
+        C5.parse_sse_lines(sse_ok_lines, abort_check=_abort_after_2)
+    except C5.StreamPreempted as exc:
+        preempted = ("LEG_SHIFT" in exc.preempt_reason and (exc.meta or {}).get("preempted") is True
+                     and (exc.meta or {}).get("chunks_n") == 2)
+    check(preempted, "H4.8: abort_check immediately preempts SSE stream mid-flight at chunk #2")
+
+    # 离线门控：allow_api=False 时 send_body_stream 立即抛 ClientOffline（零外网）
+    off_ok = False
+    try:
+        C5.send_body_stream(C5.build_body("sys", {"a": 1}, stream=True), allow_api=False)
+    except C5.ClientOffline:
+        off_ok = True
+    check(off_ok, "H4.8: send_body_stream strictly enforces offline gate (ClientOffline)")
+
+    # 4) 控制器集成：SSE 中途抢占不扣重试不判死，释放槽位立即用最新状态重发
+    tmp = tempfile.mkdtemp(prefix="st_h48_preempt_")
+    try:
+        rt = _DummyRT(tmp, task_id="tunnel_sim")
+        rt.cfg.main.mode = "llm"
+        rt.cfg.enable_stream_sse = True
+        ctl = H4C.H4Controller(rt)
+        mrid = "mreq-orchestrator-preempt"
+        ev = threading.Event()
+        ev.set()
+        p_exc = C5.StreamPreempted(
+            "STREAM_PREEMPTED:LEG_SHIFT", preempt_reason="NEW_PHYSICAL_ANDON(LEG_SHIFT)",
+            meta={"stream": True, "chunks_n": 2, "ttft_s": 0.18, "preempted": True, "raw_text": "{}"},
+            visible_text="",
+        )
+        ctl.model_rid = mrid
+        ctl.model_requests[mrid] = {"role": "orchestrator", "snap": {}, "record": {"deadline": 30.0}, "retries": 0}
+        ctl.model_jobs[mrid] = {"event": ev, "reply": None, "meta": p_exc.meta,
+                                "error": "StreamPreempted: LEG_SHIFT", "exc": p_exc, "visible_text": ""}
+        ctl._collect_model(12.0)
+        check(ctl.sse_preemptions == 1 and ctl.outcome is None and ctl.model_rid is None
+              and len(ctl.model_failures) == 0 and rt.log.has("H4_STREAM_PREEMPTED"),
+              "H4.8: controller handles StreamPreempted cleanly without failing surgery or burning retries")
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
 
@@ -1622,6 +1652,7 @@ def main():
     test_h45_dual_tunnel_governance()
     test_h46_deep_llm_intervention()
     test_h47_llm_dominant_management()
+    test_h48_skydive_streaming()
     print("========================================================")
     if FAIL == 0:
         print("ALL PASS（%d 条断言）" % PASS)

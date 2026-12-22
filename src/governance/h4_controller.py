@@ -30,6 +30,7 @@ import h4_governance as GOV
 import h4_obstacle_planner as OBS
 import h4_recovery as REC
 import h4_shield as SHD
+import h4_stream as STRM
 
 
 class H4Controller(object):
@@ -214,7 +215,6 @@ class H4Controller(object):
         self.use_parallel_tools = bool(getattr(rt.cfg, "use_parallel_tools", False))
         _ptp = str(getattr(rt.cfg, "parallel_tools_policy", "off") or "off").strip().lower()
         self.parallel_tools_policy = ("always" if (self.use_parallel_tools and _ptp == "off") else _ptp)
-        self.cockpit_layouts = {}
         self.cockpit_renders = 0
         self._last_shield_blocked = False
         self._last_eb_batch_id = None
@@ -237,11 +237,19 @@ class H4Controller(object):
         self._last_prereq_denied = False
         self._align_grant_seq = 0
         self._tunnel_switched_idx = -1
-        # ── H4.7 LLM 主导的 SPC+FMEA / 权变授权 / WHO 双签门控 / 魔鬼代言人开关 ──
+        # ── H4.7 / H4.8 精简治理 + Skydive 风格连续流式输入与抢占式 SSE ──
         self.enable_spc_fmea = bool(getattr(rt.cfg, "enable_spc_fmea", True))
         self.enable_dynamic_delegation = bool(getattr(rt.cfg, "enable_dynamic_delegation", True))
-        self.require_dual_key_gates = bool(getattr(rt.cfg, "require_dual_key_gates", False))
         self.enable_devils_advocate = bool(getattr(rt.cfg, "enable_devils_advocate", False))
+        self.enable_stream_input = bool(getattr(rt.cfg, "enable_stream_input", True))
+        self.enable_stream_sse = bool(getattr(rt.cfg, "enable_stream_sse", False))
+        self.stream_session_prefix_cache = bool(getattr(rt.cfg, "stream_session_prefix_cache", False))
+        self.stream_buffer = STRM.SurgicalStreamBuffer(
+            keyframe_l1_thresh=float(getattr(rt.cfg, "stream_keyframe_l1_thresh", 1.8) or 1.8),
+        )
+        self.stream_session = STRM.StreamSessionManager(max_turns=8)
+        self.sse_preemptions = 0
+        self._sse_preempt_history = []
 
     def _active_tunnel_id(self):
         case = getattr(self.rt, "case", None)
@@ -250,109 +258,6 @@ class H4Controller(object):
             if isinstance(t, dict) and t.get("id"):
                 return str(t["id"])
         return "default"
-
-    def _build_gate_dossier_for(self, action, now):
-        """H4.7 为当前动作构造 WHO 阶段门控双签档案（评估独立参谋 Key 2 QA 项）。"""
-        gov = getattr(self, "governance", None)
-        if gov is None:
-            return None
-        act = str(action or "").upper()
-        tid = self._active_tunnel_id()
-        rt = self.rt
-        pose = getattr(rt, "pose", None)
-        lim = rt.cfg.limits
-        st = None
-        try:
-            st = rt.track_state() if hasattr(rt, "track_state") else None
-        except Exception:
-            st = None
-
-        gate_type = None
-        if act == "ALIGN":
-            if (getattr(self, "require_dual_key_gates", False)
-                    or getattr(self, "candidate_avoid_plans", None)):
-                gate_type = "SIGN_IN"
-        elif act == "FEED":
-            gate_type = "TIME_OUT_FEED"
-        elif act == "NEXT_TUNNEL":
-            gate_type = "TIME_OUT_TUNNEL_SWITCH"
-        elif act == "DONE":
-            gate_type = "SIGN_OUT"
-        if gate_type is None:
-            gov.pending_gate = None
-            return None
-        if gov.is_gate_approved(gate_type, tid):
-            gov.pending_gate = None
-            return None
-
-        max_age = float(getattr(rt.auth, "max_pose_age_s", lim.max_pose_age_s))
-        age_s = None
-        if pose is not None and getattr(pose, "capture_wall", None) is not None:
-            age_s = max(0.0, float(now) - float(pose.capture_wall))
-        elif pose is not None:
-            age_s = getattr(pose, "age_s", None)
-        pose_fresh = bool(pose is not None and getattr(pose, "valid", False)
-                          and (age_s is None or float(age_s) <= max_age))
-        no_stop = not bool(rt.auth.stop_latched())
-        no_phys_andon = not bool(gov.has_blocking_andon())
-
-        checks = []
-        if gate_type == "SIGN_IN":
-            cands = list(getattr(self, "candidate_avoid_plans", None) or [])
-            safe_cand_ok = (not cands) or any(getattr(c, "ok", False) for c in cands)
-            checks = [
-                ("optical_pose_fresh", pose_fresh,
-                 "valid=%s age=%s/%.2fs" % (bool(pose and getattr(pose, "valid", False)),
-                                            "-" if age_s is None else round(age_s, 2), max_age)),
-                ("safe_avoidance_candidate_ready", safe_cand_ok,
-                 "n_candidates=%d safe=%d" % (len(cands), sum(1 for c in cands if getattr(c, "ok", False)))),
-                ("no_stop_lock", no_stop, "stop_latched=%s" % (not no_stop)),
-            ]
-        elif gate_type == "TIME_OUT_FEED":
-            proof = getattr(rt, "entry_proof", None)
-            pv_ok = bool(proof is not None and (
-                proof.get("reg_version") is None
-                or int(proof.get("reg_version")) == int(rt.auth.reg_version)
-            ))
-            ang, ang_why = self._axis_dev_deg(st)
-            lat_ok = (st is not None and float(st["r_mm"]) <= float(lim.lateral_tol_mm))
-            ang_ok = (ang is not None and float(ang) <= float(lim.follow_tol_deg))
-            v_lvl = str((getattr(self, "latest_vision", None) or {}).get("level") or "NONE").upper()
-            checks = [
-                ("entry_proof_binocular_fresh", pv_ok,
-                 "proof=%s reg=%s" % (bool(proof), (proof or {}).get("reg_version"))),
-                ("entry_geometry_in_tol", bool(lat_ok and ang_ok),
-                 "r=%s/%.2fmm ang=%s/%.2fdeg" % (
-                     "-" if st is None else round(float(st["r_mm"]), 3), float(lim.lateral_tol_mm),
-                     "-" if ang is None else round(float(ang), 3), float(lim.follow_tol_deg))),
-                ("vision_no_stop", v_lvl != "STOP_REQUEST", "vision_level=%s" % v_lvl),
-                ("no_physical_andon", no_phys_andon, "open_blocking=%s" % (not no_phys_andon)),
-            ]
-        elif gate_type == "TIME_OUT_TUNNEL_SWITCH":
-            reached_ok = bool(getattr(rt, "reached_target", False))
-            out_bone = bool(st is not None and float(st["s_mm"]) <= 0.0)
-            checks = [
-                ("prev_tunnel_reached", reached_ok, "reached_target=%s" % reached_ok),
-                ("needle_withdrawn_outside_bone", out_bone,
-                 "s_mm=%s" % ("-" if st is None else round(float(st["s_mm"]), 2))),
-                ("optical_pose_fresh", pose_fresh, "valid=%s" % bool(pose and getattr(pose, "valid", False))),
-                ("no_physical_andon", no_phys_andon, "open_blocking=%s" % (not no_phys_andon)),
-            ]
-        elif gate_type == "SIGN_OUT":
-            _req = self.proc.required_nodes
-            _miss = self.flow.completed(_req) if (_req and getattr(self, "flow", None)) else []
-            is_tunnel = ("FEED" in tuple(getattr(self, "task_actions", ()) or ()))
-            out_bone = (bool(st is not None and float(st["s_mm"]) <= 0.0) if is_tunnel
-                        else bool(rt.in_band(now)))
-            checks = [
-                ("required_nodes_complete", len(_miss) == 0,
-                 "missing=%s" % (",".join(_miss) if _miss else "none")),
-                ("needle_safe_outside_bone", out_bone,
-                 "s_mm=%s" % ("-" if st is None else round(float(st["s_mm"]), 2))),
-                ("no_physical_andon", no_phys_andon, "open_blocking=%s" % (not no_phys_andon)),
-                ("no_stop_lock", no_stop, "stop_latched=%s" % (not no_stop)),
-            ]
-        return gov.build_gate_dossier(gate_type, tunnel_id=tid, checks=checks, now=now)
 
     def _check_devils_advocate_triggers(self, action, now, chosen_plan=None):
         """H4.7 判定高危推进前是否存在需发起魔鬼代言人（Devil's Advocate）质询的 HRO 触发条件。"""
@@ -474,7 +379,7 @@ class H4Controller(object):
                 return True
             if str((gov.fmea_last or {}).get("band") or "GREEN").upper() in ("ORANGE", "RED"):
                 return True
-            if gov.pending_gate is not None or (gov.active_challenge and not gov.active_challenge.get("resolved")):
+            if gov.active_challenge and not gov.active_challenge.get("resolved"):
                 return True
             if str(gov.llm_commanded_level or "").upper() in ("L1", "L2"):
                 return True
@@ -518,7 +423,6 @@ class H4Controller(object):
             prereq_denied=bool(getattr(self, "_last_prereq_denied", False)),
             spc_drift=bool(gov is not None and (gov.spc_last or {}).get("drift_detected", False)),
             fmea_band=(str((gov.fmea_last or {}).get("band") or "GREEN") if gov is not None else "GREEN"),
-            gate_pending=bool(gov is not None and gov.pending_gate is not None),
             challenge_open=bool(gov is not None and gov.active_challenge
                                 and not gov.active_challenge.get("resolved")),
             llm_delegation=(gov.llm_commanded_level if gov is not None else None),
@@ -597,6 +501,36 @@ class H4Controller(object):
         r_eng = getattr(self, "recovery", None)
         gov = getattr(self, "governance", None)
         hf_mon = getattr(self, "hf_monitor", None)
+        # ★ H4.8 Skydive 风格连续流式感知入流（多路相机关键帧 L1 门控 + 物理增量 + 8 帧针尖 3D 轨迹）
+        _sb = getattr(self, "stream_buffer", None)
+        if getattr(self, "enable_stream_input", True) and _sb is not None:
+            _cam_imgs = None
+            _lf = getattr(rt, "_last_frames", None)
+            if _lf:
+                _cam_imgs = {str(c): im for (c, im, _ts) in _lf if im is not None}
+            _tip_w = None
+            if getattr(rt, "execu", None) is not None:
+                try:
+                    _tip_w = rt.execu.tip()
+                except Exception:
+                    _tip_w = None
+            _sb.ingest(
+                now,
+                cam_images=_cam_imgs,
+                state={
+                    "phase": _cur_act or getattr(rt.auth, "phase", ""),
+                    "tunnel_id": self._active_tunnel_id(),
+                    "s_mm": (st.get("s_mm") if st else None),
+                    "r_mm": (st.get("r_mm") if st else None),
+                    "rss_total_mm": rec.get("rss_total_mm"),
+                    "pose_age_s": _p_age,
+                    "leg_shift_mm": getattr(hf_mon, "last_leg_shift_mm", 0.0) if hf_mon else 0.0,
+                    "knee_flex_deg": getattr(pose, "knee_flex_est_deg", 0.0) if pose else 0.0,
+                },
+                tip_world=_tip_w,
+                force_keyframe=bool(gov is not None and gov.has_open_andon()),
+                reason_hint=("ANDON_OPEN" if (gov is not None and gov.has_open_andon()) else ""),
+            )
         # ★ H4.7 统计过程控制（SPC）+ 动态 FMEA 风险态势评估（参谋情报层，漂移时交回 LLM 主导）
         if getattr(self, "enable_spc_fmea", True) and gov is not None:
             _node_now = (self.flow.node() or {}) if getattr(self, "flow", None) else {}
@@ -840,6 +774,8 @@ class H4Controller(object):
         sh_st = self.shield.stats() if getattr(self, "shield", None) else {}
         cg_st = self.cognitive.stats() if getattr(self, "cognitive", None) else {}
         rc_st = self.recovery.stats() if getattr(self, "recovery", None) else {}
+        _gov_ck = getattr(self, "governance", None)
+        _fmea_ck = (_gov_ck.fmea_last if _gov_ck is not None else {}) or {}
         bs = getattr(rt, "batches", None) or []
         last_b = bs[-1] if bs else {}
         return {
@@ -861,6 +797,11 @@ class H4Controller(object):
             "batch_id": last_b.get("batch_id"),
             "consec_ok": int(getattr(rt, "consec_ok", 0)),
             "grant_left_s": g_left,
+            "fmea_band": str(_fmea_ck.get("band") or "GREEN"),
+            "fmea_rpn": int(_fmea_ck.get("rpn") or 0),
+            "delegation_level": (_gov_ck.effective_level if _gov_ck is not None else "L4"),
+            "step_scale": (_gov_ck.effective_step_scale() if _gov_ck is not None else 1.0),
+            "open_andon_n": (len(_gov_ck.open_tickets) if _gov_ck is not None else 0),
             "entry_proof_ok": bool(getattr(rt, "entry_proof", None) is not None),
             "shield_checked": sh_st.get("action_checked", 0),
             "shield_blocked": sh_st.get("action_blocked", 0) + sh_st.get("seg_blocked", 0),
@@ -976,15 +917,11 @@ class H4Controller(object):
                 snap[_k + "_view"] = _v
         snap["flow"] = self.flow.state() if getattr(self, "flow", None) else None
         if getattr(self, "governance", None) is not None:
-            _cur_snap_act = str((self.flow.node() or {}).get("action") or "").upper() if getattr(self, "flow", None) else ""
-            if _cur_snap_act in ("ALIGN", "FEED", "NEXT_TUNNEL", "DONE"):
-                try:
-                    self._build_gate_dossier_for(_cur_snap_act, self.rt.clock.wall())
-                except Exception:
-                    pass
-            else:
-                self.governance.pending_gate = None
             snap["governance"] = self.governance.snapshot_view()
+        if (getattr(self, "enable_stream_input", True)
+                and getattr(self, "stream_buffer", None) is not None
+                and self.stream_buffer.frames_ingested > 0):
+            snap["stream_window"] = self.stream_buffer.stream_window_view(max_points=6)
         if getattr(self, "active_avoid_plan", None) is not None:
             snap["obstacle_plan"] = self.active_avoid_plan.to_summary()
         if getattr(self, "candidate_avoid_plans", None):
@@ -2021,118 +1958,85 @@ class H4Controller(object):
                      else _cur_act)
             _m_think = self._thinking_for("orchestrator", retry_idx=0,
                                           critical_action_hint=_hint)
-            _use_gui = False
-            _ckp_layout = None
             _use_tools = self._should_use_parallel_tools(_cur_act)
-            _gui_trace_payload = None
-            if getattr(self, "cockpit_mode", "off") == "gui_click":
-                _imgs = self._cockpit_cam_images(now=now)
-                if _imgs:
-                    _cams = tuple(getattr(rt.cfg.gate, "cams", ("fixed_a", "fixed_b", "fixed_c")))
-                    _ar_ov = (CKP.build_ar_overlays_from_runtime(rt, cams=_cams)
-                              if self.cockpit_ar_overlay else None)
-                    body, _assets, _ckp_layout = CKP.build_cockpit_messages(
-                        _imgs, state=self._cockpit_state(now),
-                        ar_overlays=_ar_ov,
-                        budget_rec=(self.error_budget.last if getattr(self, "error_budget", None) else None),
-                        mode="gui_click", ar_overlay=self.cockpit_ar_overlay,
-                        cams=_cams, model=getattr(rt.cfg, "model", None),
-                        thinking=_m_think, batch_ids=batch_ids,
-                        extra_context={
-                            "node": self.flow.cur,
-                            "recheck": snap.get("recheck"),
-                            "paused": bool(snap.get("paused", False)),
-                            "warnings_open_n": len(snap.get("warnings_open") or []),
-                            "entry_proof_ok": bool(getattr(rt, "entry_proof", None) is not None),
-                        },
-                    )
-                    system = body["messages"][0]["content"]
-                    self.cockpit_renders += 1
-                    self.cockpit_layouts[mrid] = _ckp_layout
-                    _use_gui = True
-                    _use_tools = False
-                    # GUI 点击模式需上传 1280×960 base64 图，按视觉链路给足超时（>=45 s）
-                    _gui_to = max(_mt, float(getattr(rt.cfg, "vision_timeout_s", 0.0) or 0.0), 45.0)
-                    _mt = _gui_to
-                    deadline = now + _mt
-                    record["deadline"] = deadline
-                    _refs = []
-                    for _a in _assets:
-                        _ref = {"batch_id": _a["batch_id"], "cam": _a["cam"], "tag": _a["tag"],
-                                "sha256": _a["sha256"], "bytes": _a["bytes"],
-                                "capture_wall": _a["capture_wall"], "shape": _a["shape"],
-                                "dup_of": _a.get("dup_of")}
-                        if self.trace is not None:
-                            try:
-                                _got = self.trace.put_asset(
-                                    _a["png"], mime="image/png",
-                                    meta={"tag": _a["tag"], "cam": _a["cam"]})
-                                _ref["asset"] = _got["path"]
-                            except Exception:
-                                pass
-                        _refs.append(_ref)
-                    _utxt = ""
-                    try:
-                        _utxt = body["messages"][1]["content"][0]["text"]
-                    except Exception:
-                        _utxt = ""
-                    _gui_trace_payload = {
-                        "schema": "h4.cockpit-gui/1",
-                        "role": "orchestrator",
-                        "system_prompt": system,
-                        "user_text": _utxt,
-                        "n_images": len(_refs),
-                        "images": _refs,
-                        "snapshot": snap,
-                    }
-            if not _use_gui:
-                system = A4.system_for("orchestrator",
-                                       actions=self.flow.allowed_actions(),
-                                       cams=getattr(rt.cfg.gate, "cams", None),
-                                       markers=("M1", "M2", "M3", "M4"),
-                                       extra=(self.proc.roles or {}).get(
-                                           "orchestrator_extra"))
-                _tools = (self.toolbox.schemas() if (_use_tools and getattr(self, "toolbox", None))
-                          else None)
-                body = C5.build_body(system, snap,
-                                     model=getattr(rt.cfg, "model", None),
-                                     thinking=_m_think,
-                                     tools=_tools,
-                                     tool_choice=("auto" if _tools else None))
-                if _tools:
-                    # 并行工具回环可能执行 2~3 轮 HTTP 往返，主循环等待截止时间需放宽以免中途误判超时
-                    deadline = now + max(_mt * 2.0, _mt + 30.0)
-                    record["deadline"] = deadline
+            system = A4.system_for("orchestrator",
+                                   actions=self.flow.allowed_actions(),
+                                   cams=getattr(rt.cfg.gate, "cams", None),
+                                   markers=("M1", "M2", "M3", "M4"),
+                                   extra=(self.proc.roles or {}).get(
+                                       "orchestrator_extra"))
+            _tools = (self.toolbox.schemas() if (_use_tools and getattr(self, "toolbox", None))
+                      else None)
+            _use_sse = bool(getattr(self, "enable_stream_sse", False) and not _tools)
+            _stream_msgs = None
+            _stream_user_content = None
+            _stream_info = None
+            if (getattr(self, "stream_session_prefix_cache", False)
+                    and not _tools
+                    and getattr(self, "stream_session", None) is not None):
+                _stream_msgs, _stream_info = self.stream_session.build_messages(system, snap)
+                _stream_user_content = _stream_info.get("user_content")
+            body = C5.build_body(system, snap,
+                                 model=getattr(rt.cfg, "model", None),
+                                 thinking=_m_think,
+                                 tools=_tools,
+                                 tool_choice=("auto" if _tools else None),
+                                 stream=_use_sse,
+                                 messages=_stream_msgs)
+            if _tools:
+                # 并行工具回环可能执行 2~3 轮 HTTP 往返，主循环等待截止时间需放宽以免中途误判超时
+                deadline = now + max(_mt * 2.0, _mt + 30.0)
+                record["deadline"] = deadline
+            # Skydive 风格 SSE 毫秒级硬件/安灯中途抢占回调
+            _reg_v0 = int(rt.auth.reg_version)
+            _rev_e0 = int(rt.auth.rev_epoch)
+            _gov_ref = getattr(self, "governance", None)
+            _andon_ids0 = set(_gov_ref.open_tickets.keys()) if _gov_ref is not None else set()
+
+            def _abort_stream_check():
+                if rt.auth.stop_latched():
+                    return "STOP_LATCHED"
+                if int(rt.auth.reg_version) != _reg_v0:
+                    return "REG_VERSION_BUMP(%d->%d)" % (_reg_v0, int(rt.auth.reg_version))
+                if int(rt.auth.rev_epoch) != _rev_e0:
+                    return "REV_EPOCH_BUMP(%d->%d)" % (_rev_e0, int(rt.auth.rev_epoch))
+                if _gov_ref is not None:
+                    for tid, tk in list(_gov_ref.open_tickets.items()):
+                        if tid not in _andon_ids0 and tk.code in (
+                                "LEG_SHIFT", "KNEE_FLEXION_SHIFT", "OBSTACLE_PROXIMITY"):
+                            return "NEW_PHYSICAL_ANDON(%s)" % tk.code
+                return None
+
             self.model_requests[mrid] = {"role": "orchestrator", "snap": snap,
                                          "record": record, "deadline": deadline,
                                          "system": system, "body": body,
                                          "timeout_s": _mt, "retries": 0,
-                                         "cockpit_layout": _ckp_layout,
                                          "use_parallel_tools": _use_tools,
-                                         "gui_trace_payload": _gui_trace_payload}
+                                         "use_stream_sse": _use_sse,
+                                         "stream_messages": _stream_msgs,
+                                         "stream_user_content": _stream_user_content,
+                                         "abort_check": (_abort_stream_check if _use_sse else None)}
             self.model_rid = mrid
-            if _gui_trace_payload is not None:
-                self._trace_begin("orchestrator", mrid, _gui_trace_payload,
-                                  as_snapshot=False, system=None,
-                                  body=body, backend="llm",
-                                  model=getattr(rt.cfg, "model", None))
-            else:
-                self._trace_begin("orchestrator", mrid, snap, system=system,
-                                  body=body, backend="llm",
-                                  model=getattr(rt.cfg, "model", None))
+            self._trace_begin("orchestrator", mrid, snap, system=system,
+                              body=body, backend="llm",
+                              model=getattr(rt.cfg, "model", None),
+                              messages=_stream_msgs)
             import threading
             job = {"event": threading.Event(), "reply": None, "meta": None,
                    "error": None, "exc": None, "visible_text": None,
                    "body": body, "timeout_s": _mt,
-                   "cockpit_layout": _ckp_layout,
-                   "use_parallel_tools": _use_tools}
+                   "use_parallel_tools": _use_tools,
+                   "use_stream_sse": _use_sse,
+                   "abort_check": (_abort_stream_check if _use_sse else None)}
             self.model_jobs[mrid] = job
             threading.Thread(target=self._model_worker,
                              args=(mrid, job, body), daemon=True).start()
             rt.log.write("R4_MAIN_BACKEND", source="orchestrator",
                          backend="llm", r5_mode=self.r5_mode, request_id=mrid,
                          reg_version=record["reg_version"],
-                         cockpit_gui=_use_gui, parallel_tools=_use_tools,
+                         parallel_tools=_use_tools,
+                         stream_sse=_use_sse,
+                         stream_delta_mode=(_stream_info.get("mode") if _stream_info else "single"),
                          thinking=_m_think)
         if use_rules:
             rid = self.bus.submit("orchestrator", snap, now, deadline, meta=meta)
@@ -2204,20 +2108,16 @@ class H4Controller(object):
                 body = dict(body)
                 body["thinking"] = {"type": _mt_think}
                 info["body"] = body
-        _gtp = info.get("gui_trace_payload")
-        if _gtp is not None:
-            self._trace_begin("orchestrator", mrid, _gtp, as_snapshot=False,
-                              system=None, body=body, backend="llm",
-                              model=getattr(self.rt.cfg, "model", None))
-        else:
-            self._trace_begin("orchestrator", mrid, info.get("snap") or {},
-                              system=info.get("system"), body=body, backend="llm",
-                              model=getattr(self.rt.cfg, "model", None))
+        self._trace_begin("orchestrator", mrid, info.get("snap") or {},
+                          system=info.get("system"), body=body, backend="llm",
+                          model=getattr(self.rt.cfg, "model", None),
+                          messages=info.get("stream_messages"))
         new_job = {"event": threading.Event(), "reply": None, "meta": None,
                    "error": None, "exc": None, "visible_text": None,
                    "body": body, "timeout_s": timeout_s,
-                   "cockpit_layout": info.get("cockpit_layout"),
-                   "use_parallel_tools": bool(info.get("use_parallel_tools"))}
+                   "use_parallel_tools": bool(info.get("use_parallel_tools")),
+                   "use_stream_sse": bool(info.get("use_stream_sse")),
+                   "abort_check": info.get("abort_check")}
         self.model_jobs[mrid] = new_job
         self.model_requests[mrid] = info
         self.model_rid = mrid
@@ -2229,7 +2129,7 @@ class H4Controller(object):
                          args=(mrid, new_job, body), daemon=True).start()
 
     def _model_worker(self, mrid, job, body):
-        """线程里发送。不管是离线门控还是网络错误，都写进 job 由主循环统一处置。"""
+        """线程里发送。不管是离线门控、SSE 抢占中断还是网络错误，都写进 job 由主循环统一处置。"""
         allow = bool(getattr(self.rt.cfg, "allow_api", False))
         try:
             if job.get("use_parallel_tools") and getattr(self, "toolbox", None) is not None:
@@ -2239,15 +2139,15 @@ class H4Controller(object):
                 )
                 meta = dict(meta or {})
                 meta["tool_calls_log"] = tlog
+            elif job.get("use_stream_sse"):
+                reply, meta = C5.send_body_stream(
+                    body, allow_api=allow, request_id=mrid,
+                    timeout_s=job.get("timeout_s") or 20.0,
+                    abort_check=job.get("abort_check"),
+                )
             else:
                 reply, meta = C5.send_body(body, allow_api=allow, request_id=mrid,
                                            timeout_s=job.get("timeout_s") or 20.0)
-            _ckp_layout = job.get("cockpit_layout")
-            if _ckp_layout is not None and isinstance(reply, dict) and reply.get("_raw_text"):
-                _parsed = CKP.parse_cockpit_reply(reply["_raw_text"], _ckp_layout)
-                _parsed["_raw_text"] = reply["_raw_text"]
-                _parsed.setdefault("request_id", mrid)
-                reply = _parsed
             job["reply"] = reply
             job["meta"] = meta
             job["visible_text"] = (reply or {}).get("_raw_text")
@@ -2293,6 +2193,27 @@ class H4Controller(object):
         shadow = (self.r5_mode == "shadow")
         meta_t = job.get("meta") or {}
         if rep.get("error"):
+            # Skydive 风格 SSE 中途抢占中断：并非模型故障，立刻释放槽位并用最新流状态重发
+            if isinstance(job.get("exc"), C5.StreamPreempted):
+                _pr = getattr(job["exc"], "preempt_reason", "") or rep["error"]
+                self._trace_end(mrid, rep, error=rep["error"],
+                                raw=meta_t.get("raw_text"),
+                                transport=meta_t or None,
+                                visible_text=job.get("visible_text"))
+                self.sse_preemptions += 1
+                self._sse_preempt_history.append({
+                    "t": round(float(now), 3), "request_id": mrid,
+                    "reason": _pr, "chunks_n": meta_t.get("chunks_n", 0),
+                    "ttft_s": meta_t.get("ttft_s"),
+                })
+                self.rt.log.write("H4_STREAM_PREEMPTED", source="stream",
+                                  request_id=mrid, reason=_pr,
+                                  chunks_n=meta_t.get("chunks_n", 0),
+                                  ttft_s=meta_t.get("ttft_s"))
+                self.model_rid = None
+                self.model_requests.pop(mrid, None)
+                self.model_jobs.pop(mrid, None)
+                return True
             self._trace_end(mrid, rep, error=rep["error"],
                             raw=meta_t.get("raw_text"),
                             transport=meta_t or None,
@@ -2344,8 +2265,13 @@ class H4Controller(object):
                               evidence=rep.get("evidence_ids"))
             return True
         self.executed_backend = "llm"
-        _src = "cockpit_gui" if isinstance(rep.get("gui_decoded"), dict) else "model"
-        self._on_orchestrator(rep, now, source=_src)
+        if (info.get("stream_user_content") is not None
+                and getattr(self, "stream_session", None) is not None):
+            self.stream_session.commit_turn(
+                info.get("system") or "", info.get("snap") or {},
+                info["stream_user_content"], rep,
+            )
+        self._on_orchestrator(rep, now, source="model")
         return True
 
     def _run_scripts(self, now):
@@ -2801,11 +2727,17 @@ class H4Controller(object):
         _v_think = self._thinking_for("vision", retry_idx=0)
         try:
             _ckp_imgs = (self._cockpit_cam_images(now=now, picks=picks)
-                         if getattr(self, "cockpit_mode", "off") in ("hybrid_vision", "gui_click")
+                         if getattr(self, "cockpit_mode", "off") == "hybrid_vision"
                          else {})
             if _ckp_imgs:
-                _ar_ov = (CKP.build_ar_overlays_from_runtime(rt, cams=self.supervisor.cams)
-                          if self.cockpit_ar_overlay else None)
+                _s_ser = (self.stream_buffer.cockpit_series()
+                          if (getattr(self, "enable_stream_input", True)
+                              and getattr(self, "stream_buffer", None) is not None)
+                          else None)
+                _ar_ov = (CKP.build_ar_overlays_from_runtime(
+                    rt, cams=self.supervisor.cams,
+                    tip_trail_w=(_s_ser.get("tip_world_trail") if _s_ser else None),
+                ) if self.cockpit_ar_overlay else None)
                 _vbids = []
                 for _pk in (picks or []):
                     _bid = ((_pk or {}).get("batch") or {}).get("batch_id")
@@ -2818,6 +2750,7 @@ class H4Controller(object):
                     mode="hybrid_vision", ar_overlay=self.cockpit_ar_overlay,
                     cams=self.supervisor.cams, thinking=_v_think,
                     batch_ids=_vbids or None,
+                    stream_series=_s_ser,
                     extra_context={
                         "scene": (ctx or {}).get("scene"),
                         "motion_active": bool((ctx or {}).get("motion_active", False)),
@@ -2913,17 +2846,19 @@ class H4Controller(object):
         return job
 
     def _trace_begin(self, role, rid, snap, as_snapshot=True, system=None,
-                     body=None, backend=None, model=None):
+                     body=None, backend=None, model=None, messages=None):
         """开一次尝试的归档。
 
         `body` 是最终请求体；给了它，`request.body.gz` 存的就是真正发出去的字节
         （审查第 6 条）。只要提供了 `system`，`input.json` 同时保存 `system_prompt`
-        与 `snapshot`，保证 `h5_replay` 在提示词后续升级后仍能逐字节重建核验。
+        与 `snapshot`（以及常驻流会话的多轮 `messages`），保证 `h5_replay` 逐字节核验。
         """
         if self.trace is None:
             return
         if system is not None:
             payload = {"system_prompt": system, "snapshot": snap}
+            if messages is not None:
+                payload["messages"] = messages
         else:
             payload = snap
         try:
@@ -3171,11 +3106,12 @@ class H4Controller(object):
             _shield_hard_stop = False
             if (getattr(self, "shield_enabled", True)
                     and getattr(self, "shield", None) is not None
-                    and action in ("ALIGN", "ENTRY", "FEED", "WITHDRAW")):
+                    and action in ("ALIGN", "ENTRY", "FEED", "WITHDRAW", "NEXT_TUNNEL", "DONE")):
                 _sv = self.shield.check_action(action, self, now, source=source or "rules")
-                # 仅对明确越界/停机锁/分区违背直接由护栏阻断；缺少入口凭证仍留给 _feed_step 打出 FEED_DENIED（纵深双重防线）
+                # 明确越界/停机锁/分区违背/未结案物理安灯/视觉停机令直接由护栏阻断；缺少入口凭证仍留给 _feed_step 打出 FEED_DENIED（纵深双重防线）
                 _hard_prefixes = ("INV_STOP_LOCK", "INV_FEED_ZONE", "INV_FEED_OVER_DEPTH",
-                                  "INV_FEED_LATERAL")
+                                  "INV_FEED_LATERAL", "INV_OPEN_PHYSICAL_ANDON",
+                                  "INV_VISION_STOP_REQUEST")
                 if any(str(v).startswith(_hard_prefixes) for v in _sv.violated):
                     self._last_shield_blocked = True
                     _shield_hard_stop = True
@@ -3253,34 +3189,6 @@ class H4Controller(object):
                             now, suggested_action=action, log=rt.log,
                         )
                         self._hold(now, "H4.7 魔鬼代言人质询（%s）" % _ch["challenge_id"])
-                        self._compliance_check(now, action, rep)
-                        return
-            # ★ H4.7 WHO 阶段门控“四眼双签制”（Key 1 主刀 LLM + Key 2 独立参谋 QA）
-            if (not _shield_hard_stop
-                    and _gov is not None
-                    and action in ("ALIGN", "FEED", "NEXT_TUNNEL", "DONE")):
-                _gd = self._build_gate_dossier_for(action, now)
-                if _gd is not None and not _gd.get("already_approved"):
-                    _g_res = _gov.verify_dual_key_gate(
-                        _gd, rep, now=now,
-                        strict=bool(getattr(self, "require_dual_key_gates", False)),
-                        source=source or "rules",
-                        log=rt.log,
-                    )
-                    _g_dec = _g_res.get("decision")
-                    if _g_dec == "LLM_HOLD":
-                        self._hold(now, _g_res.get("reason") or "主刀 LLM 门控暂缓")
-                        self._compliance_check(now, action, rep)
-                        return
-                    if _g_dec in ("BLOCK_MISSING_LLM", "BLOCK_STAFF_QA"):
-                        _acode = ("GATE_SIGNOFF_REQUIRED" if _g_dec == "BLOCK_MISSING_LLM"
-                                  else "DUAL_KEY_STAFF_DENIED")
-                        _gov.pull_andon(
-                            _acode, "staff_qa",
-                            str(_g_res.get("reason") or "WHO 门控双签未就绪"),
-                            now, suggested_action=action, log=rt.log,
-                        )
-                        self._hold(now, "H4.7 WHO 双签门控暂缓：%s" % _g_res.get("reason"))
                         self._compliance_check(now, action, rep)
                         return
             if (not _shield_hard_stop and action == "ALIGN"
@@ -4034,8 +3942,8 @@ class H4Controller(object):
             rt.extra_knee_flex_deg = float(getattr(rt, "extra_knee_flex_deg", 0.0) or 0.0) + it_flex
         new_t = rt.case.active_tunnel() or {}
         new_bone = rt.case.active_bone()
-        if getattr(self, "governance", None) is not None:
-            self.governance.reset_tunnel_gates(new_t.get("id") or "default")
+        if getattr(self, "stream_session", None) is not None:
+            self.stream_session.reset()
         _plan_sum = None
         self.candidate_avoid_plans = []
         self._avoid_plan_registry = {}
@@ -5027,4 +4935,11 @@ class H4Controller(object):
                                    if getattr(self, "hf_monitor", None) else {}),
                     "governance": (self.governance.stats()
                                    if getattr(self, "governance", None) else {}),
+                    "stream": dict(
+                        (self.stream_buffer.stats() if getattr(self, "stream_buffer", None) else {}),
+                        **(self.stream_session.stats() if getattr(self, "stream_session", None) else {}),
+                        sse_preemptions=int(getattr(self, "sse_preemptions", 0)),
+                        sse_enabled=bool(getattr(self, "enable_stream_sse", False)),
+                        prefix_cache_enabled=bool(getattr(self, "stream_session_prefix_cache", False)),
+                    ),
                 }}

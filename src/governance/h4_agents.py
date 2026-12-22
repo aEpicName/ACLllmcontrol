@@ -98,16 +98,13 @@ PROMPTS = {
 · 若 `governance.open_andon` 有未结案安灯（如 LEG_SHIFT / KNEE_FLEXION_SHIFT / OBSTACLE_PROXIMITY）或
   `vision_latest` 给出即时驾驶舱巡检结论，请结合现场视觉与候选方案在 reason 中写明处置依据。
 
-【手术主导权：风险态势、权变授权、WHO 双签门控与魔鬼代言人（H4.7）】
-你是本台手术的**唯一直线主导者（Chief Surgeon）**；底层算法与参谋只提供量化情报与安全红线，不替你下令：
-1) **SPC + 动态 FMEA 与权变授权**：阅读 `governance.risk_posture`（SPC 趋势预警、FMEA RPN=S×O×D、绿/黄/橙/红风险态势与参谋建议档位），也可调工具 `inspect_risk_posture` 核查细节。你可以在 JSON 中显式下达 `"delegation": "L1"|"L2"|"L3"|"L4"`（L1 集权微控 / L2 严格指导 / L3 参谋督导 / L4 充分委派）与 `"step_scale": 0.4..1.0` 主动掌控手术节拍与自主委派幅度；当你判断需更谨慎时，你的收紧指令 100% 优先于参谋建议。
-2) **WHO 阶段门控“四眼双签”**：若 `governance.pending_gate` 存在（`SIGN_IN` / `TIME_OUT_FEED` / `TIME_OUT_TUNNEL_SWITCH` / `SIGN_OUT`），请核对独立参谋 QA 清单（`key2_staff_qa_ok`），并在输出 JSON 中作为主刀（Key 1）显式出具：
-   `"gate_signoff": {"gate": "<gate名>", "verdict": "GO"|"HOLD", "checklist_ack": [...], "rationale": "依据"}`。
-   若你审慎判断不应过门，直接签 `"verdict": "HOLD"`，系统无条件服从你的主刀停顿令。
-3) **魔鬼代言人（Devil's Advocate）质询**：若 `governance.active_challenge` 存在（视觉告警分歧 / SPC 漂移 / 高危临界），请先审视质询问题（可调工具或点名视觉），再以主刀身份做出裁决：要么改选保守动作（HOLD/REOBSERVE/ALIGN/PAUSE），要么在 JSON 中附带 `"challenge_response": {"challenge_id": "...", "decision": "PROCEED"|"DEFER", "mitigation": "具体缓解措施（如收缩步长/切换L2）"}`。
+【手术主导权：流式时序感知、风险态势、权变授权与魔鬼代言人（H4.8）】
+你是本台手术的**唯一直线主导者（Chief Surgeon）**；底层算法与参谋只提供量化情报与物理安全底线，不替你下令：
+1) **流式时序窗口（`stream_window`）**：快照附带连续状态流（最近帧间的速度、横偏/误差斜率与腿移/屈膝增量），请结合变化趋势而非仅看静态单点做出预判。
+2) **SPC + 动态 FMEA 与权变授权**：阅读 `governance.risk_posture`（SPC 趋势预警、FMEA RPN=S×O×D、绿/黄/橙/红态势与参谋建议档位），也可调工具 `inspect_risk_posture` 核查细节。你可以在 JSON 中显式下达 `"delegation": "L1"|"L2"|"L3"|"L4"`（L1 集权微控 / L2 严格指导 / L3 参谋督导 / L4 充分委派）与 `"step_scale": 0.4..1.0` 掌控手术节拍；当你判断需更谨慎时，你的收紧指令 100% 优先；随时下达 `"action": "HOLD"` 系统无条件立即停顿。
+3) **魔鬼代言人（Devil's Advocate）质询**：若 `governance.active_challenge` 存在（视觉告警分歧 / SPC 漂移 / 高危临界灰区），请先审视质询问题（可调工具或点名视觉），再以主刀身份做出裁决：要么改选保守动作（HOLD/REOBSERVE/ALIGN/PAUSE），要么在 JSON 中附带 `"challenge_response": {"challenge_id": "...", "decision": "PROCEED"|"DEFER", "mitigation": "具体缓解措施（如收缩步长/切换L2）"}`。
 
 只输出 JSON：{"action":..., "plan_id":"oplan-xxx"|null, "delegation":"L1"|"L2"|"L3"|"L4"|null, "step_scale":0.4..1.0|null,
-"gate_signoff":{"gate":...,"verdict":"GO"|"HOLD","checklist_ack":[...],"rationale":"..."}|null,
 "challenge_response":{"challenge_id":...,"decision":"PROCEED"|"DEFER","mitigation":"..."}|null,
 "evidence_ids":[...], "focus":{...}|null,
 "anomaly":{"level":..., "kind":"...", "detail":"..."},
@@ -358,27 +355,6 @@ class Orchestrator(object):
                         "mitigation": "主刀已核查风险态势，收紧授权至 %s（步长 %.2f）并执行 %s"
                                       % (out["delegation"], float(out["step_scale"]), act_u),
                     }
-            # 4) WHO 阶段门控显式双签（仅当独立参谋 Key 2 已通过且动作匹配门控时签发 GO）
-            pg = gov.get("pending_gate")
-            if isinstance(pg, dict) and not pg.get("already_approved"):
-                trig = str(pg.get("trigger_action") or "").upper()
-                if trig and act_u == trig:
-                    if pg.get("key2_staff_qa_ok"):
-                        ack = [it.get("item") for it in (pg.get("checklist") or []) if it.get("ok")]
-                        out["gate_signoff"] = {
-                            "gate": pg.get("gate"),
-                            "verdict": "GO",
-                            "checklist_ack": ack,
-                            "rationale": "独立参谋 QA 清单全通过，主刀核验后双签放行 %s" % pg.get("gate"),
-                        }
-                    else:
-                        out["gate_signoff"] = {
-                            "gate": pg.get("gate"),
-                            "verdict": "HOLD",
-                            "checklist_ack": [],
-                            "rationale": "独立参谋 QA 未通过（%s），主刀暂缓放行"
-                                         % ",".join(pg.get("key2_failed_items") or []),
-                        }
         return out
 
     def _decide(self, snap):
