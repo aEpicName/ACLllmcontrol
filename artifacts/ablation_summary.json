@@ -1,8 +1,8 @@
 {
   "mujoco": {
     "mujoco_ok": true,
-    "scene_xml": "F:\\毕业设计\\项目1\\11\\universal_robots_ur5e\\_acl90s_base.xml",
-    "markers_cfg": "F:\\毕业设计\\项目1\\experiments\\results\\H2_markers_nc\\markers.json",
+    "scene_xml": "<PROJECT_ROOT>/11/universal_robots_ur5e/_acl90s_base.xml",
+    "markers_cfg": "<PROJECT_ROOT>/experiments/results/H2_markers_nc/markers.json",
     "prereg_valid": true,
     "prereg_metrics": {
       "n_markers": 4,
@@ -44,9 +44,9 @@
     },
     "vision_payload_comparison": {
       "h3v1_6_images_bytes": 823856,
-      "h4_cockpit_ar_bytes": 224438,
-      "h4_cockpit_raw_bytes": 223633,
-      "byte_reduction_pct": 72.76,
+      "h4_cockpit_ar_bytes": 224658,
+      "h4_cockpit_raw_bytes": 223866,
+      "byte_reduction_pct": 72.73,
       "image_count_h3v1": 6,
       "image_count_h4": 1,
       "est_vision_token_reduction_pct": 83.3
@@ -131,7 +131,7 @@
       "fast_system1_ratio_pct": 100.0,
       "est_reasoning_token_saving_pct": 100.0,
       "est_decision_latency_saving_pct": 78.6,
-      "vision_payload_bytes": 224438,
+      "vision_payload_bytes": 224658,
       "vision_images_per_call": 1
     },
     "C1_H4_Cockpit_Shield": {
@@ -151,7 +151,7 @@
       "fast_system1_ratio_pct": 76.7,
       "est_reasoning_token_saving_pct": 76.7,
       "est_decision_latency_saving_pct": 60.2,
-      "vision_payload_bytes": 224438,
+      "vision_payload_bytes": 224658,
       "vision_images_per_call": 1
     },
     "D_H4_Full": {
@@ -171,7 +171,7 @@
       "fast_system1_ratio_pct": 76.7,
       "est_reasoning_token_saving_pct": 76.7,
       "est_decision_latency_saving_pct": 60.2,
-      "vision_payload_bytes": 224438,
+      "vision_payload_bytes": 224658,
       "vision_images_per_call": 1
     }
   }

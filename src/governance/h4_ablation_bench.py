@@ -184,10 +184,15 @@ def run_mujoco_cockpit_capture():
         cockpit_raw_bytes = p_raw.stat().st_size
         red_pct = round((1.0 - cockpit_ar_bytes / max(1, raw_6_bytes)) * 100.0, 2)
 
+        def _rel_proj(p):
+            s = str(p or "").replace("\\", "/")
+            pr = str(PROJECT_ROOT).replace("\\", "/")
+            return s.replace(pr, "<PROJECT_ROOT>") if pr else s
+
         return {
             "mujoco_ok": True,
-            "scene_xml": os.environ.get("E6C_SRC_XML"),
-            "markers_cfg": str(getattr(R3.C, "MARKERS_CFG", "")),
+            "scene_xml": _rel_proj(os.environ.get("E6C_SRC_XML")),
+            "markers_cfg": _rel_proj(getattr(R3.C, "MARKERS_CFG", "")),
             "prereg_valid": bool(rt.prereg_done),
             "prereg_metrics": {
                 "n_markers": b0.get("n_markers"),
